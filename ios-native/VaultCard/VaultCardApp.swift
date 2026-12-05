@@ -1762,7 +1762,9 @@ struct AppEnvironment {
                     let index = input.nickname == "Test Aurora" ? 0 : (input.nickname == "Test Atlas" ? 1 : 2)
                     let descriptions = ["Corner Coffee", "Market Groceries", "Book Shop"]
                     let transaction = CardTransaction(
-                        date: Calendar.current.date(byAdding: .day, value: -(index + 1), to: Date())!,
+                        date: Calendar.current.date(byAdding: .day,
+                            value: -(ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-merchant-activity")
+                                ? [1, 45, 120][index] : index + 1), to: Date())!,
                         description: descriptions[index],
                         amount: Double((index + 1) * 10)
                     )

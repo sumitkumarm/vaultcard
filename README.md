@@ -76,3 +76,9 @@ email saves the recipient locally for subsequent exports; turning it off forgets
 The in-app composer requires a configured Apple Mail account. Other mail apps are
 available through the system share sheet. Exports include only the last four digits,
 not the full card number or security code.
+
+In Activity, Top Merchants lists up to ten merchants by purchase spend for the selected
+date range, cards, and amount filters. Search this list and tap a merchant to filter
+transactions and exports to that merchant. The merchant chip or Reset all clears that
+selection. Merchant totals exclude credits and initial loads; matching names are grouped
+ignoring case and extra whitespace.
