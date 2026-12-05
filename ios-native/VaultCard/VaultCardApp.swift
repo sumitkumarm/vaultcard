@@ -835,8 +835,13 @@ final class SwiftDataCardRepository: CardRepository {
             record.last4 = credentials.last4
             record.networkRaw = CardRules.inferNetwork(credentials.cardNumber).rawValue
             record.credentialVersion += 1
+            // Previously fetched data belongs to the old credentials until checked again.
+            record.lastFetchedAt = nil
+            record.refreshBlockedUntil = nil
+            record.fetchFailureCount = 0
             try context.save()
         } catch {
+            context.rollback()
             if let previous {
                 try? credentialStore.update(previous, cardID: cardID)
             } else {
@@ -2039,6 +2044,22 @@ final class AppModel {
         reloadCards()
     }
 
+    func saveEditedCredentials(cardID: String, cardNumber: String, expiry: String, cvv: String) throws {
+        let previous = try environment.cardRepository.getCredentials(cardID: cardID)
+        let number = CardRules.digitsOnly(cardNumber)
+        guard CardRules.isValidCardNumber(number) || number == CardRules.digitsOnly(previous.cardNumber) else {
+            throw VaultError.validation("Enter a valid Visa or Mastercard number.")
+        }
+        guard CardRules.validateExpiry(expiry) else { throw VaultError.validation("Use MM/YY.") }
+        guard CardRules.validateCVV(cvv) || (cvv.isEmpty && previous.cvv.isEmpty) else {
+            throw VaultError.validation("Enter a 3 or 4 digit CVV.")
+        }
+        let updated = CardCredentials(cardNumber: number, expiry: expiry, cvv: cvv, pin: previous.pin)
+        guard updated != previous else { return }
+        try environment.cardRepository.updateCredentials(cardID: cardID, credentials: updated)
+        reloadCards()
+    }
+
     var isShowingVault: Bool { routePath.isEmpty }
 
     var isShowingArchived: Bool {
@@ -2632,6 +2653,14 @@ private struct VaultBulkActionButtonChrome: ViewModifier {
     }
 }
 
+private struct CardSearchRowFramePreferenceKey: PreferenceKey {
+    static var defaultValue = CGRect.zero
+
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
+}
+
 struct CardListView: View {
     private enum CardFilter: String, CaseIterable {
         case all = "All"
@@ -2652,7 +2681,12 @@ struct CardListView: View {
     @State private var pendingSwipeArchiveEducation: VaultCard?
     @State private var latestSwipeArchivedCard: VaultCard?
     @State private var swipeArchiveDismissTask: Task<Void, Never>?
+    @State private var searchRowFrame: CGRect = .zero
     @FocusState private var searchIsFocused: Bool
+
+    private var searchQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     private var visibleCards: [VaultCard] {
         let filtered: [VaultCard]
@@ -2670,11 +2704,20 @@ struct CardListView: View {
         case .zeroBalance:
             filtered = model.sortedActiveCards.filter { $0.balance?.isFinite == true && $0.balance == 0 }
         }
-        guard !searchText.isEmpty else { return filtered }
+        guard !searchQuery.isEmpty else { return filtered }
         return filtered.filter {
-            $0.displayName.localizedCaseInsensitiveContains(searchText)
-                || $0.last4.contains(searchText)
-                || $0.network.displayName.localizedCaseInsensitiveContains(searchText)
+            $0.displayName.localizedCaseInsensitiveContains(searchQuery)
+                || $0.last4.contains(searchQuery)
+                || $0.network.displayName.localizedCaseInsensitiveContains(searchQuery)
+        }
+    }
+
+    private var archivedSearchResults: [VaultCard] {
+        guard !searchQuery.isEmpty else { return [] }
+        return model.sortedArchivedCards.filter {
+            $0.displayName.localizedCaseInsensitiveContains(searchQuery)
+                || $0.last4.contains(searchQuery)
+                || $0.network.displayName.localizedCaseInsensitiveContains(searchQuery)
         }
     }
 
@@ -2691,11 +2734,23 @@ struct CardListView: View {
                     zeroBalanceArchiveInfo
                 }
 
-                if visibleCards.isEmpty {
+                if visibleCards.isEmpty && archivedSearchResults.isEmpty {
                     emptyState
-                } else {
+                } else if !visibleCards.isEmpty {
                     cardCollection(visibleCards)
                     recentCardRows(visibleCards)
+                }
+
+                if !archivedSearchResults.isEmpty {
+                    Section {
+                        ForEach(archivedSearchResults) { card in
+                            archivedSearchResultRow(for: card)
+                        }
+                    } header: {
+                        Text("Archived")
+                            .textCase(nil)
+                            .accessibilityIdentifier("cards.search.archived.heading")
+                    }
                 }
 
                 Label("Card data and sensitive details stay on this device.", systemImage: "lock.fill")
@@ -2708,17 +2763,20 @@ struct CardListView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 1)
+            .scrollDismissesKeyboard(.interactively)
             .vaultFloatingBarScrollClearance()
             .navigationTitle("Vault")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button {
+                            searchIsFocused = false
                             model.showArchivedCards()
                         } label: {
                             Label("Archived Cards", systemImage: "archivebox")
                         }
                         Button {
+                            searchIsFocused = false
                             isZeroBalanceArchiveConfirmationPresented = true
                         } label: {
                             Label("Archive $0 Cards (\(model.knownZeroBalanceActiveCardIDs.count))", systemImage: "archivebox.fill")
@@ -2734,6 +2792,7 @@ struct CardListView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        searchIsFocused = false
                         model.showActivity()
                     } label: {
                         Label("Activity", systemImage: "clock.arrow.circlepath")
@@ -2746,7 +2805,10 @@ struct CardListView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         ForEach(CardSortOption.allCases) { option in
-                            Button(option.label) { model.setSort(option) }
+                            Button(option.label) {
+                                searchIsFocused = false
+                                model.setSort(option)
+                            }
                         }
                     } label: {
                         Image(systemName: "arrow.up.arrow.down")
@@ -2754,6 +2816,13 @@ struct CardListView: View {
                 }
             }
         }
+        .onPreferenceChange(CardSearchRowFramePreferenceKey.self) { searchRowFrame = $0 }
+        .simultaneousGesture(
+            SpatialTapGesture(coordinateSpace: .global).onEnded { event in
+                guard searchIsFocused, !searchRowFrame.contains(event.location) else { return }
+                searchIsFocused = false
+            }
+        )
         .alert("Remove card?", isPresented: Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
@@ -2847,20 +2916,44 @@ struct CardListView: View {
                 .autocorrectionDisabled()
                 .focused($searchIsFocused)
                 .submitLabel(.search)
+                .onSubmit { searchIsFocused = false }
             if !searchText.isEmpty {
                 Button { searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("cards.search.clear")
                 .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: CardSearchRowFramePreferenceKey.self,
+                    value: proxy.frame(in: .global)
+                )
+            }
+        }
         .contentShape(Rectangle())
-        .onTapGesture { searchIsFocused = true }
         .vaultGlass(cornerRadius: 16)
         .cardListRowStyle(verticalPadding: 6)
+    }
+
+    private func archivedSearchResultRow(for card: VaultCard) -> some View {
+        Button { model.routePath.append(.detail(card.id)) } label: {
+            VaultSurface(padding: 8) {
+                CardRow(card: card)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("cards.search.archived.row.\(card.id)")
+        .accessibilityLabel("Open archived \(card.displayName)")
+        .cardListRowStyle(verticalPadding: 4)
     }
 
     private var filterRow: some View {
@@ -3348,11 +3441,13 @@ struct CardListView: View {
 
 struct ArchivedCardsView: View {
     @Environment(AppModel.self) private var model
+    @State private var searchText = ""
     @State private var zeroBalanceOnly: Bool
     @State private var pendingDelete: VaultCard?
     @State private var isSelectingCards = false
     @State private var selectedCardIDs = Set<String>()
     @State private var isBulkDeleteConfirmationPresented = false
+    @FocusState private var searchIsFocused: Bool
 
     init(initialZeroBalanceOnly: Bool = false) {
         _zeroBalanceOnly = State(initialValue: initialZeroBalanceOnly)
@@ -3363,13 +3458,21 @@ struct ArchivedCardsView: View {
     }
 
     private var displayedCards: [VaultCard] {
-        zeroBalanceOnly ? zeroBalanceArchivedCards : model.sortedArchivedCards
+        let cards = zeroBalanceOnly ? zeroBalanceArchivedCards : model.sortedArchivedCards
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return cards }
+        return cards.filter {
+            $0.displayName.localizedCaseInsensitiveContains(query)
+                || $0.last4.contains(query)
+                || $0.network.displayName.localizedCaseInsensitiveContains(query)
+        }
     }
 
     var body: some View {
         ZStack {
             VaultBackground()
             List {
+                archiveSearchRow
                 archiveFilterRow
                 Section {
                     if isSelectingCards && !displayedCards.isEmpty {
@@ -3433,9 +3536,41 @@ struct ArchivedCardsView: View {
         .onChange(of: zeroBalanceOnly) { _, _ in
             cancelSelection()
         }
+        .onChange(of: searchText) { _, _ in
+            cancelSelection()
+        }
         .onDisappear {
             cancelSelection()
         }
+    }
+
+    private var archiveSearchRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Search archived cards", text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($searchIsFocused)
+                .submitLabel(.search)
+                .onSubmit { searchIsFocused = false }
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("archived.search.clear")
+                .accessibilityLabel("Clear archived search")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .contentShape(Rectangle())
+        .vaultGlass(cornerRadius: 16)
+        .cardListRowStyle(verticalPadding: 6)
     }
 
     private var archiveFilterRow: some View {
@@ -3588,17 +3723,24 @@ struct ArchivedCardsView: View {
     }
 
     private var emptyState: some View {
-        VaultSurface {
+        let hasSearchQuery = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VaultSurface {
             VStack(spacing: 14) {
                 Image(systemName: "archivebox")
                     .font(.system(size: 42, weight: .semibold))
                     .foregroundStyle(VaultTheme.electricBlue)
-                Text(zeroBalanceOnly ? "No archived $0 cards" : "No Archived Cards")
+                Text(
+                    hasSearchQuery
+                        ? "No matching archived cards"
+                        : zeroBalanceOnly ? "No archived $0 cards" : "No Archived Cards"
+                )
                     .font(.title2.bold())
                 Text(
-                    zeroBalanceOnly
-                        ? "Archived cards with a $0 balance will appear here."
-                        : "Cards you archive will live here until you restore or delete them."
+                    hasSearchQuery
+                        ? "Try another card name, network, or last four digits."
+                        : zeroBalanceOnly
+                            ? "Archived cards with a $0 balance will appear here."
+                            : "Cards you archive will live here until you restore or delete them."
                 )
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -3710,6 +3852,15 @@ struct CardRow: View {
                     Text(card.displayName)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
+                    if card.isArchived {
+                        Text("Archived")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(.quaternary, in: Capsule())
+                            .accessibilityLabel("Archived")
+                    }
                     Spacer(minLength: 4)
                     HStack(spacing: 6) {
                         Text(card.balance.map { $0.formatted(.currency(code: "USD")) } ?? "—")
@@ -4542,6 +4693,8 @@ struct CardDetailView: View {
     @State private var showCVVEditor = false
     @State private var needsCVV = false
     @State private var showUseReminder = false
+    @State private var credentialEditor: CardCredentialEditPresentation?
+    @State private var transactionExport: TransactionExportPresentation?
 
     var card: VaultCard? { model.cards.first { $0.id == cardID } }
 
@@ -4560,6 +4713,21 @@ struct CardDetailView: View {
         }
         .navigationTitle(card?.displayName ?? "Card")
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    clearReveal()
+                    Task {
+                        do {
+                            let credentials = try await model.revealCardCredentials(id: cardID)
+                            guard !Task.isCancelled, scenePhase != .background else { return }
+                            credentialEditor = CardCredentialEditPresentation(credentials: credentials)
+                        } catch { model.alertMessage = error.localizedDescription }
+                    }
+                } label: { Image(systemName: "pencil") }
+                .disabled(card == nil || model.isAuthenticating)
+                .accessibilityLabel("Edit card details")
+                .accessibilityIdentifier("detail.edit")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if let card {
                     Button {
@@ -4593,6 +4761,14 @@ struct CardDetailView: View {
             }
         }
         .task { needsCVV = (try? await model.credentialsForAutofill(id: cardID).cvv.isEmpty) ?? false }
+        .sheet(item: $transactionExport) { presentation in
+            TransactionExportView(rows: presentation.rows)
+        }
+        .sheet(item: $credentialEditor, onDismiss: {
+            Task { needsCVV = (try? await model.credentialsForAutofill(id: cardID).cvv.isEmpty) ?? false }
+        }) { presentation in
+            CardCredentialEditView(cardID: cardID, credentials: presentation.credentials)
+        }
         .sheet(isPresented: $showCVVEditor) {
             AddMissingCVVView(cardID: cardID) { needsCVV = false }
         }
@@ -4714,7 +4890,21 @@ struct CardDetailView: View {
 
     private func transactionPanel(_ card: VaultCard) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Transactions").font(.headline)
+            HStack {
+                Text("Transactions").font(.headline)
+                Spacer()
+                Button {
+                    let initialLoads = TransactionInitialLoad.ids(for: card, overrides: model.settings.transactionInitialLoadOverrides)
+                    transactionExport = TransactionExportPresentation(rows: card.transactions.map { transaction in
+                        TransactionExportRow(cardName: card.displayName, network: card.network.displayName,
+                            last4: card.last4, isArchived: card.isArchived, date: transaction.date,
+                            description: transaction.description, amount: transaction.amount,
+                            isInitialLoad: initialLoads.contains(transaction.id))
+                    })
+                } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                .disabled(card.transactions.isEmpty)
+                .accessibilityIdentifier("detail.transactions.export")
+            }
             VaultSurface(padding: 0) {
                 if card.transactions.isEmpty {
                     Label("No transaction history available", systemImage: "clock.arrow.circlepath")
