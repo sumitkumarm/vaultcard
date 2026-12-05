@@ -58,3 +58,21 @@ selects PIN automatically; each reviewed row can also switch its code to PIN.
 Review and correct every captured row, remove unwanted rows, then tap **Confirm & Add**.
 Missing CVVs do not prevent saving. Open the saved card and choose **Add CVV** before
 managing its balance. Recognition runs locally; credentials use the existing secure store.
+
+## Search, card edits, and transaction exports
+
+Home search includes archived cards in a labeled Archived section. Archived Cards also
+has its own search by card name, network, or last four digits. Tap outside home search,
+scroll, or submit the search to dismiss the keyboard; the clear button resets the query.
+
+On a card, use the pencil button to authenticate and edit its number, expiry, or CVV.
+Saving changed credentials marks the card Needs refresh and allows an immediate balance
+check. Existing balances and transaction history remain saved until refreshed.
+
+Use Export in Activity to export the currently filtered and sorted transactions, or
+Export beside Transactions on a card for that card's history. Choose CSV or Excel
+(.xlsx), then share/save the file or compose an email with the attachment. Remember this
+email saves the recipient locally for subsequent exports; turning it off forgets it.
+The in-app composer requires a configured Apple Mail account. Other mail apps are
+available through the system share sheet. Exports include only the last four digits,
+not the full card number or security code.

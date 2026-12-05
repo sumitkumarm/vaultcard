@@ -416,6 +416,59 @@ final class VaultCardUITests: XCTestCase {
         add(screenshot)
     }
 
+    func testHomeSearchShowsArchivedMatchesOutsideTheActiveStackAndClears() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-seed-cards", "--ui-testing-seed-archived-cards"]
+        app.launch()
+
+        let search = app.textFields["Search cards"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Test Atlas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+
+        let archivedHeading = app.staticTexts["cards.search.archived.heading"]
+        XCTAssertTrue(archivedHeading.waitForExistence(timeout: 5))
+        archivedHeading.tap()
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        let archivedRow = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "cards.search.archived.row.")
+        ).firstMatch
+        XCTAssertTrue(archivedRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(archivedRow.label.contains("Test Atlas"))
+        XCTAssertFalse(app.buttons["cards.stack.expand"].exists)
+
+        search.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.buttons["cards.search.clear"].tap()
+        XCTAssertEqual(search.value as? String, "Search cards")
+        XCTAssertFalse(app.staticTexts["cards.search.archived.heading"].exists)
+    }
+
+    func testArchivedCardsSearchFiltersAndClears() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-seed-cards", "--ui-testing-seed-archived-cards"]
+        app.launch()
+
+        app.buttons["cards.archived"].tap()
+        app.buttons["Archived Cards"].tap()
+        let search = app.textFields["Search archived cards"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Test Aurora")
+
+        let archivedRow = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "archived.card.row.")
+        ).firstMatch
+        XCTAssertTrue(archivedRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(archivedRow.label.contains("Test Aurora"))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Test Atlas")).firstMatch.exists)
+
+        app.buttons["archived.search.clear"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Test Atlas")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testBalanceLoadFailureOffersRetry() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-seed-cards", "--ui-testing-web-failure"]

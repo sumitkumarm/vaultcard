@@ -91,6 +91,7 @@ struct ActivityView: View {
     @FocusState private var searchFocused: Bool
     @State private var filters = ActivityFilterConfiguration()
     @State private var filterPresentation: ActivityFilterPresentation?
+    @State private var exportPresentation: TransactionExportPresentation?
 
     private var allEntries: [ActivityEntry] {
         let overrides = model.settings.transactionInitialLoadOverrides
@@ -252,6 +253,23 @@ struct ActivityView: View {
         }
         .navigationTitle("Activity")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    searchFocused = false
+                    exportPresentation = TransactionExportPresentation(rows: filteredEntries.map { entry in
+                        TransactionExportRow(cardName: entry.cardName, network: entry.network.displayName,
+                            last4: entry.last4, isArchived: entry.isArchived, date: entry.date,
+                            description: entry.description, amount: entry.amount, isInitialLoad: entry.isInitialLoad)
+                    })
+                } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                .disabled(filteredEntries.isEmpty)
+                .accessibilityIdentifier("activity.export")
+            }
+        }
+        .sheet(item: $exportPresentation) { presentation in
+            TransactionExportView(rows: presentation.rows)
+        }
         .sheet(item: $filterPresentation) { presentation in
             ActivityFilterSheet(
                 cards: model.cards,

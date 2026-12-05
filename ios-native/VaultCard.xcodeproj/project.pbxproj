@@ -32,6 +32,12 @@
 		111111111111111111111128 /* CardUseReminderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111028 /* CardUseReminderView.swift */; };
 		111111111111111111111129 /* CardNotificationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111029 /* CardNotificationServiceTests.swift */; };
 		111111111111111111111130 /* DuplicateCardCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111030 /* DuplicateCardCleanupTests.swift */; };
+		111111111111111111111131 /* CardCredentialEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111031 /* CardCredentialEditView.swift */; };
+		111111111111111111111132 /* CardCredentialEditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111032 /* CardCredentialEditTests.swift */; };
+		111111111111111111111133 /* TransactionExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111033 /* TransactionExport.swift */; };
+		111111111111111111111134 /* TransactionExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111034 /* TransactionExportTests.swift */; };
+		111111111111111111111135 /* TransactionExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111035 /* TransactionExportView.swift */; };
+		111111111111111111111136 /* ExportAndEditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111036 /* ExportAndEditUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -81,6 +87,12 @@
 		111111111111111111111028 /* CardUseReminderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardUseReminderView.swift; sourceTree = "<group>"; };
 		111111111111111111111029 /* CardNotificationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardNotificationServiceTests.swift; sourceTree = "<group>"; };
 		111111111111111111111030 /* DuplicateCardCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateCardCleanupTests.swift; sourceTree = "<group>"; };
+		111111111111111111111031 /* CardCredentialEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardCredentialEditView.swift; sourceTree = "<group>"; };
+		111111111111111111111032 /* CardCredentialEditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardCredentialEditTests.swift; sourceTree = "<group>"; };
+		111111111111111111111033 /* TransactionExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionExport.swift; sourceTree = "<group>"; };
+		111111111111111111111034 /* TransactionExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionExportTests.swift; sourceTree = "<group>"; };
+		111111111111111111111035 /* TransactionExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionExportView.swift; sourceTree = "<group>"; };
+		111111111111111111111036 /* ExportAndEditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportAndEditUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -121,6 +133,9 @@
 		111111111111111111111602 /* VaultCard */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111035 /* TransactionExportView.swift */,
+				111111111111111111111033 /* TransactionExport.swift */,
+				111111111111111111111031 /* CardCredentialEditView.swift */,
 				111111111111111111111001 /* VaultCardApp.swift */,
 				111111111111111111111028 /* CardUseReminderView.swift */,
 				111111111111111111111027 /* CardNotificationService.swift */,
@@ -144,6 +159,8 @@
 		111111111111111111111603 /* VaultCardTests */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111034 /* TransactionExportTests.swift */,
+				111111111111111111111032 /* CardCredentialEditTests.swift */,
 				111111111111111111111003 /* VaultCardTests.swift */,
 				111111111111111111111029 /* CardNotificationServiceTests.swift */,
 				111111111111111111111030 /* DuplicateCardCleanupTests.swift */,
@@ -160,6 +177,7 @@
 		111111111111111111111604 /* VaultCardUITests */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111036 /* ExportAndEditUITests.swift */,
 				111111111111111111111004 /* VaultCardUITests.swift */,
 			);
 			path = VaultCardUITests;
@@ -304,6 +322,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111135 /* TransactionExportView.swift in Sources */,
+				111111111111111111111133 /* TransactionExport.swift in Sources */,
+				111111111111111111111131 /* CardCredentialEditView.swift in Sources */,
 				111111111111111111111101 /* VaultCardApp.swift in Sources */,
 				111111111111111111111128 /* CardUseReminderView.swift in Sources */,
 				111111111111111111111127 /* CardNotificationService.swift in Sources */,
@@ -325,6 +346,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111134 /* TransactionExportTests.swift in Sources */,
+				111111111111111111111132 /* CardCredentialEditTests.swift in Sources */,
 				111111111111111111111103 /* VaultCardTests.swift in Sources */,
 				111111111111111111111129 /* CardNotificationServiceTests.swift in Sources */,
 				111111111111111111111130 /* DuplicateCardCleanupTests.swift in Sources */,
@@ -341,6 +364,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111136 /* ExportAndEditUITests.swift in Sources */,
 				111111111111111111111104 /* VaultCardUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
