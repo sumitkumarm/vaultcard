@@ -82,3 +82,4 @@ date range, cards, and amount filters. Search this list and tap a merchant to fi
 transactions and exports to that merchant. The merchant chip or Reset all clears that
 selection. Merchant totals exclude credits and initial loads; matching names are grouped
 ignoring case and extra whitespace.
+Hide initial loads is available directly beside Top Merchants in Activity and applies immediately.
