@@ -49,6 +49,17 @@ private struct ActivityFilterPresentation: Identifiable {
     let configuration: ActivityFilterConfiguration
 }
 
+private struct ActivityMerchantSelection: Equatable {
+    let key: String
+    let name: String
+}
+
+private struct ActivityMerchantPresentation: Identifiable {
+    let id = UUID()
+    let summaries: [ActivityMerchantSummary]
+    let dateScope: String
+}
+
 private struct ActivityEntry: Identifiable {
     let id: String
     let cardID: String
@@ -91,6 +102,8 @@ struct ActivityView: View {
     @FocusState private var searchFocused: Bool
     @State private var filters = ActivityFilterConfiguration()
     @State private var filterPresentation: ActivityFilterPresentation?
+    @State private var merchantPresentation: ActivityMerchantPresentation?
+    @State private var selectedMerchant: ActivityMerchantSelection?
     @State private var exportPresentation: TransactionExportPresentation?
 
     private var allEntries: [ActivityEntry] {
@@ -110,7 +123,13 @@ struct ActivityView: View {
         }
     }
 
-    private func visibleEntries(from entries: [ActivityEntry], query: String) -> [ActivityEntry] {
+    private func visibleEntries(
+        from entries: [ActivityEntry],
+        query: String,
+        includeDirection: Bool = true,
+        includeMerchant: Bool = true,
+        includeSearch: Bool = true
+    ) -> [ActivityEntry] {
         let calendar = Calendar.current
         let now = Date()
         let lowerBound: Date?
@@ -137,7 +156,7 @@ struct ActivityView: View {
 
         let selectedCardIDs = filters.selectedCardIDs
         let filtered = entries.filter { entry in
-            if !filters.direction.includes(entry.amount) {
+            if includeDirection && !filters.direction.includes(entry.amount) {
                 return false
             }
             if !filters.amountRange.includes(entry.amount) {
@@ -155,7 +174,11 @@ struct ActivityView: View {
             if let upperBound, entry.date >= upperBound {
                 return false
             }
-            return query.isEmpty
+            if includeMerchant, let selectedMerchant,
+               ActivityMerchantSummary.normalizedKey(entry.description) != selectedMerchant.key {
+                return false
+            }
+            return !includeSearch || query.isEmpty
                 || entry.description.localizedCaseInsensitiveContains(query)
                 || entry.cardName.localizedCaseInsensitiveContains(query)
                 || entry.last4.contains(query)
@@ -182,11 +205,21 @@ struct ActivityView: View {
         let entries = allEntries
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let filteredEntries = entries.isEmpty ? [] : visibleEntries(from: entries, query: query)
+        let merchantRankingEntries = entries.isEmpty ? [] : visibleEntries(
+            from: entries,
+            query: "",
+            includeDirection: false,
+            includeMerchant: false,
+            includeSearch: false
+        )
+        let topMerchants = ActivityMerchantSummary.ranked(from: merchantRankingEntries.map {
+            ActivityMerchantTransaction(description: $0.description, amount: $0.amount, isInitialLoad: $0.isInitialLoad)
+        })
 
         ZStack {
             VaultBackground()
             VStack(spacing: 0) {
-                searchControls
+                searchControls(topMerchants: topMerchants)
                 List {
                     if entries.isEmpty {
                         emptyActivity
@@ -278,21 +311,29 @@ struct ActivityView: View {
                 filters = updatedFilters
             }
         }
+        .sheet(item: $merchantPresentation) { presentation in
+            ActivityMerchantSheet(summaries: presentation.summaries, dateScope: presentation.dateScope) { merchant in
+                selectedMerchant = ActivityMerchantSelection(key: merchant.key, name: merchant.name)
+                searchText = ""
+                searchFocused = false
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.screen")
     }
 
     private var hasChanges: Bool {
-        !searchText.isEmpty || filters.hasFilters || filters.sort != .newest
+        !searchText.isEmpty || selectedMerchant != nil || filters.hasFilters || filters.sort != .newest
     }
 
     private func resetAll() {
         searchText = ""
+        selectedMerchant = nil
         filters = ActivityFilterConfiguration()
         searchFocused = false
     }
 
-    private var searchControls: some View {
+    private func searchControls(topMerchants: [ActivityMerchantSummary]) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
@@ -324,13 +365,17 @@ struct ActivityView: View {
             directionPicker
 
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     filterButton
+                    topMerchantsButton(summaries: topMerchants)
                     Spacer(minLength: 0)
                     sortMenu
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    filterButton
+                    HStack(spacing: 8) {
+                        filterButton
+                        topMerchantsButton(summaries: topMerchants)
+                    }
                     sortMenu
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -344,7 +389,7 @@ struct ActivityView: View {
             }
             if hasChanges {
                 HStack {
-                    Text(filters.hasFilters || !searchText.isEmpty ? "Filtered activity" : "All activity")
+                    Text(filters.hasFilters || selectedMerchant != nil || !searchText.isEmpty ? "Filtered activity" : "All activity")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -384,6 +429,26 @@ struct ActivityView: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
         .accessibilityIdentifier("activity.filters")
+    }
+
+    private func topMerchantsButton(summaries: [ActivityMerchantSummary]) -> some View {
+        Button {
+            searchFocused = false
+            merchantPresentation = ActivityMerchantPresentation(summaries: summaries, dateScope: dateScope)
+        } label: {
+            Label {
+                Text(selectedMerchant?.name ?? "Top Merchants")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } icon: {
+                Image(systemName: "storefront")
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .frame(maxWidth: 158)
+            .fixedSize(horizontal: selectedMerchant == nil, vertical: false)
+        }
+        .accessibilityIdentifier("activity.merchants")
     }
 
     private var sortMenu: some View {
@@ -443,6 +508,11 @@ struct ActivityView: View {
                 .accessibilityIdentifier("activity.scope")
             if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 scopeChip("Search: “\(searchText)”", id: "activity.filter.remove.search") { searchText = "" }
+            }
+            if let selectedMerchant {
+                scopeChip(selectedMerchant.name, id: "activity.filter.remove.merchant") {
+                    self.selectedMerchant = nil
+                }
             }
             if filters.dateRange != .all {
                 scopeChip(dateScope, id: "activity.filter.remove.date") { filters.dateRange = .all }
@@ -614,6 +684,7 @@ private struct ActivityFilterSheet: View {
                             Text(range.rawValue).tag(range)
                         }
                     }
+                    .accessibilityIdentifier("activity.dateRange")
                     if configuration.dateRange == .custom {
                         DatePicker("From", selection: $configuration.startDate, displayedComponents: .date)
                         DatePicker("Through", selection: $configuration.endDate, displayedComponents: .date)
@@ -763,6 +834,77 @@ private struct ActivityFilterSheet: View {
             configuration.selectedCardIDs.remove(cardID)
         } else {
             configuration.selectedCardIDs.insert(cardID)
+        }
+    }
+}
+
+private struct ActivityMerchantSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let summaries: [ActivityMerchantSummary]
+    let dateScope: String
+    let onSelect: (ActivityMerchantSummary) -> Void
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+
+    private var matches: [ActivityMerchantSummary] {
+        let key = ActivityMerchantSummary.normalizedKey(query)
+        return key.isEmpty ? summaries : summaries.filter { $0.key.contains(key) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("Search top merchants", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .focused($searchFocused)
+                        .onSubmit { searchFocused = false }
+                        .accessibilityIdentifier("activity.merchants.search")
+                } footer: {
+                    Text("\(dateScope) · Selected cards and amount filters apply. Purchase spend excludes credits and initial loads.")
+                }
+                Section("Top 10 by spend") {
+                    if matches.isEmpty {
+                        ContentUnavailableView(
+                            summaries.isEmpty ? "No merchant spend" : "No matching merchants",
+                            systemImage: "storefront",
+                            description: Text(summaries.isEmpty
+                                ? "No purchases match the selected period and filters."
+                                : "Try another name from the top ten merchants.")
+                        )
+                        .accessibilityIdentifier("activity.merchants.empty")
+                    } else {
+                        ForEach(matches) { merchant in
+                            Button {
+                                onSelect(merchant)
+                                dismiss()
+                            } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                                    Text(merchant.name)
+                                        .foregroundStyle(.primary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(merchant.spend.formatted(.currency(code: "USD")))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary)
+                                        .fixedSize()
+                                }
+                                .padding(.vertical, 6)
+                            }
+                            .accessibilityLabel("\(merchant.name), \(merchant.spend.formatted(.currency(code: "USD"))) spent")
+                            .accessibilityHint("Search transactions for this merchant")
+                            .accessibilityIdentifier("activity.merchants.row.\(merchant.key)")
+                        }
+                    }
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Top Merchants")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
         }
     }
 }

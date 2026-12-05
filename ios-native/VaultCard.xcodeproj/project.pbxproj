@@ -38,6 +38,9 @@
 		111111111111111111111134 /* TransactionExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111034 /* TransactionExportTests.swift */; };
 		111111111111111111111135 /* TransactionExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111035 /* TransactionExportView.swift */; };
 		111111111111111111111136 /* ExportAndEditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111036 /* ExportAndEditUITests.swift */; };
+		111111111111111111111137 /* ActivityMerchantSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111037 /* ActivityMerchantSummary.swift */; };
+		111111111111111111111138 /* ActivityMerchantSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111038 /* ActivityMerchantSummaryTests.swift */; };
+		111111111111111111111139 /* ActivityMerchantsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111039 /* ActivityMerchantsUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -93,6 +96,9 @@
 		111111111111111111111034 /* TransactionExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionExportTests.swift; sourceTree = "<group>"; };
 		111111111111111111111035 /* TransactionExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionExportView.swift; sourceTree = "<group>"; };
 		111111111111111111111036 /* ExportAndEditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportAndEditUITests.swift; sourceTree = "<group>"; };
+		111111111111111111111037 /* ActivityMerchantSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMerchantSummary.swift; sourceTree = "<group>"; };
+		111111111111111111111038 /* ActivityMerchantSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMerchantSummaryTests.swift; sourceTree = "<group>"; };
+		111111111111111111111039 /* ActivityMerchantsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityMerchantsUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -133,6 +139,7 @@
 		111111111111111111111602 /* VaultCard */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111037 /* ActivityMerchantSummary.swift */,
 				111111111111111111111035 /* TransactionExportView.swift */,
 				111111111111111111111033 /* TransactionExport.swift */,
 				111111111111111111111031 /* CardCredentialEditView.swift */,
@@ -159,6 +166,7 @@
 		111111111111111111111603 /* VaultCardTests */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111038 /* ActivityMerchantSummaryTests.swift */,
 				111111111111111111111034 /* TransactionExportTests.swift */,
 				111111111111111111111032 /* CardCredentialEditTests.swift */,
 				111111111111111111111003 /* VaultCardTests.swift */,
@@ -177,6 +185,7 @@
 		111111111111111111111604 /* VaultCardUITests */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111039 /* ActivityMerchantsUITests.swift */,
 				111111111111111111111036 /* ExportAndEditUITests.swift */,
 				111111111111111111111004 /* VaultCardUITests.swift */,
 			);
@@ -322,6 +331,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111137 /* ActivityMerchantSummary.swift in Sources */,
 				111111111111111111111135 /* TransactionExportView.swift in Sources */,
 				111111111111111111111133 /* TransactionExport.swift in Sources */,
 				111111111111111111111131 /* CardCredentialEditView.swift in Sources */,
@@ -346,6 +356,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111138 /* ActivityMerchantSummaryTests.swift in Sources */,
 				111111111111111111111134 /* TransactionExportTests.swift in Sources */,
 				111111111111111111111132 /* CardCredentialEditTests.swift in Sources */,
 				111111111111111111111103 /* VaultCardTests.swift in Sources */,
@@ -364,6 +375,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111139 /* ActivityMerchantsUITests.swift in Sources */,
 				111111111111111111111136 /* ExportAndEditUITests.swift in Sources */,
 				111111111111111111111104 /* VaultCardUITests.swift in Sources */,
 			);
