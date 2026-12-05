@@ -40,7 +40,6 @@ private struct ActivityFilterConfiguration {
         (dateRange == .all ? 0 : 1)
             + (selectedCardIDs.isEmpty ? 0 : 1)
             + (amountRange.isActive ? 1 : 0)
-            + (hideInitialLoads ? 1 : 0)
     }
 }
 
@@ -366,16 +365,23 @@ struct ActivityView: View {
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    filterButton
                     topMerchantsButton(summaries: topMerchants)
+                    hideInitialLoadsToggle
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    topMerchantsButton(summaries: topMerchants)
+                    hideInitialLoadsToggle
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    filterButton
                     Spacer(minLength: 0)
                     sortMenu
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        filterButton
-                        topMerchantsButton(summaries: topMerchants)
-                    }
+                    filterButton
                     sortMenu
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -415,6 +421,17 @@ struct ActivityView: View {
         .pickerStyle(.segmented)
         .accessibilityLabel("Activity direction")
         .accessibilityIdentifier("activity.direction")
+    }
+
+    private var hideInitialLoadsToggle: some View {
+        Toggle("Hide initial loads", isOn: $filters.hideInitialLoads)
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("activity.hideInitialLoads")
+            .accessibilityHint(
+                "Uses each card’s earliest recorded credit. Press and hold a transaction to correct it. "
+                    + "History can be incomplete; hiding only filters Activity and does not delete transactions."
+            )
     }
 
     private var filterButton: some View {
@@ -709,17 +726,6 @@ private struct ActivityFilterSheet: View {
                             .foregroundStyle(.red)
                             .accessibilityIdentifier("activity.amount.error")
                     }
-                }
-
-                Section("Transactions") {
-                    Toggle("Hide initial loads", isOn: $configuration.hideInitialLoads)
-                        .accessibilityIdentifier("activity.hideInitialLoads")
-                    Text("Uses each card’s earliest recorded credit. Press and hold a transaction to correct it.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("History can be incomplete; hiding only filters Activity and does not delete transactions.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Section("Cards") {

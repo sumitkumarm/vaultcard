@@ -669,6 +669,11 @@ final class VaultCardUITests: XCTestCase {
         app.launch()
         app.buttons["cards.activity"].tap()
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "activity.transaction."))
+        let hideLoads = app.switches["activity.hideInitialLoads"]
+        let topMerchants = app.buttons["activity.merchants"]
+        XCTAssertTrue(topMerchants.waitForExistence(timeout: 5))
+        XCTAssertTrue(topMerchants.isHittable)
+        XCTAssertTrue(hideLoads.waitForExistence(timeout: 5))
         app.buttons["activity.filters"].tap()
         let minimum = app.textFields["activity.amount.minimum"]
         XCTAssertTrue(minimum.waitForExistence(timeout: 5))
@@ -678,11 +683,7 @@ final class VaultCardUITests: XCTestCase {
         app.textFields["activity.amount.maximum"].typeText("200")
         app.buttons["activity.filters.apply"].tap()
         XCTAssertTrue(app.staticTexts["5"].waitForExistence(timeout: 5))
-        app.buttons["activity.filters"].tap()
-        let hideLoads = app.switches["activity.hideInitialLoads"]
-        XCTAssertTrue(hideLoads.waitForExistence(timeout: 5))
         hideLoads.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        app.buttons["activity.filters.apply"].tap()
         XCTAssertEqual(rows.count, 2)
         XCTAssertFalse(rows.matching(NSPredicate(format: "label CONTAINS %@", "Initial load")).firstMatch.exists)
         let filtered = XCTAttachment(screenshot: app.screenshot())
@@ -692,6 +693,7 @@ final class VaultCardUITests: XCTestCase {
         app.buttons["activity.filter.remove.amount"].tap()
         XCTAssertEqual(rows.count, 3)
         app.buttons["activity.filter.remove.initialLoads"].tap()
+        XCTAssertTrue(app.staticTexts["6"].exists)
         app.segmentedControls["activity.direction"].buttons["Credits"].tap()
         XCTAssertEqual(rows.count, 3)
         let initialLoad = rows.element(boundBy: 0)
@@ -699,15 +701,17 @@ final class VaultCardUITests: XCTestCase {
         initialLoad.press(forDuration: 1)
         app.buttons["Not an Initial Load"].tap()
         XCTAssertFalse(app.buttons[rowID].label.hasSuffix(", Initial load"))
-        app.buttons["activity.filters"].tap()
         hideLoads.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        app.buttons["activity.filters.apply"].tap()
         XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(rows.element(boundBy: 0).identifier, rowID)
         app.buttons["activity.filter.remove.initialLoads"].tap()
+        XCTAssertEqual(rows.count, 3)
         app.buttons[rowID].press(forDuration: 1)
         app.buttons["Reset Initial Load Detection"].tap()
         XCTAssertTrue(app.buttons[rowID].label.hasSuffix(", Initial load"))
+        app.buttons["activity.reset"].tap()
+        XCTAssertTrue(app.staticTexts["6"].exists)
+        XCTAssertEqual(hideLoads.value as? String, "0")
     }
 
     func testLowBalanceRefreshCanScheduleEditAndCancelUseReminder() throws {
