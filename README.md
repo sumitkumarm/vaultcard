@@ -83,3 +83,15 @@ transactions and exports to that merchant. The merchant chip or Reset all clears
 selection. Merchant totals exclude credits and initial loads; matching names are grouped
 ignoring case and extra whitespace.
 Hide initial loads is available directly beside Top Merchants in Activity and applies immediately.
+
+Transaction capture handles both text and JSON-mode XHR responses and buffers parsed
+rows until a trusted Available Balance summary arrives. History is then merged into
+saved transactions, including when the confirmed balance is zero. It does not scrape
+transaction rows from the rendered page.
+
+Refresh diagnostics retain the latest 200 metadata events in the app's protected
+`Library/Caches/RefreshDiagnostics/events.jsonl` file. Events identify the card and
+refresh session by UUID and record capture/save stages, row counts, and HTTP status.
+They do not contain credentials, merchant names, amounts, URLs, or response bodies.
+Diagnostics begin with this version; earlier failed refreshes cannot be reconstructed
+from this log.

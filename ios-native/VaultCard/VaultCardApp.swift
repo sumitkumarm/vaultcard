@@ -1101,8 +1101,10 @@ enum GiftCardMallBridge {
                   requestBody: typeof request.body === 'string' ? request.body : null,
                   responseBody: text,
                   status: response.status
-                })).catch(() => {});
-              } catch (_) {}
+                })).catch(() => post({ kind: 'transactionCaptureFailure', transport: 'fetch', status: response.status }));
+              } catch (_) {
+                post({ kind: 'transactionCaptureFailure', transport: 'fetch', status: response.status });
+              }
             }
             return response;
           };
@@ -1124,10 +1126,14 @@ enum GiftCardMallBridge {
                   url: this.__vaultCardURL || '',
                   method: this.__vaultCardMethod || 'GET',
                   requestBody: typeof this.__vaultCardBody === 'string' ? this.__vaultCardBody : null,
-                  responseBody: typeof this.responseText === 'string' ? this.responseText : '',
+                  responseBody: this.responseType === 'json'
+                    ? JSON.stringify(this.response)
+                    : ((!this.responseType || this.responseType === 'text') ? this.responseText : ''),
                   status: this.status
                 });
-              } catch (_) {}
+              } catch (_) {
+                post({ kind: 'transactionCaptureFailure', transport: 'xhr', status: this.status });
+              }
             });
             return originalSend.apply(this, arguments);
           };
@@ -1370,6 +1376,11 @@ enum GiftCardMallBridge {
     }
 
     static func parseTransactions(_ body: Any, sourceURL: URL?, summary: GiftCardMallSummaryCapture) throws -> BalanceResult? {
+        guard let transactions = try parseTransactionRows(body, sourceURL: sourceURL) else { return nil }
+        return BalanceResult(balance: summary.balance, transactions: transactions, fetchedAt: Date())
+    }
+
+    static func parseTransactionRows(_ body: Any, sourceURL: URL?) throws -> [CardTransaction]? {
         guard isAllowed(sourceURL),
               let payload = body as? [String: Any],
               payload["namespace"] as? String == handlerName,
@@ -1393,7 +1404,7 @@ enum GiftCardMallBridge {
         if !items.isEmpty, transactions.isEmpty {
             throw VaultError.webBridge("GiftCardMall returned transaction rows in an unsupported format.")
         }
-        return BalanceResult(balance: summary.balance, transactions: transactions, fetchedAt: Date())
+        return transactions
     }
 
     private static func transactionItems(in value: Any, depth: Int = 0) -> [[String: Any]]? {
@@ -4999,6 +5010,8 @@ struct GiftCardMallRefreshView: View {
     @Environment(AppModel.self) private var model
     let cardID: String
     @State private var summary: GiftCardMallSummaryCapture?
+    @State private var transactionCapture = GiftCardMallRefreshCapture()
+    @State private var refreshSessionID = UUID()
     @State private var transactionFromDate = Date()
     @State private var credentials: CardCredentials?
     @State private var isPageLoading = true
@@ -5020,32 +5033,12 @@ struct GiftCardMallRefreshView: View {
                         isPageLoading = isLoading
                         if isLoading { pageLoadFailed = false }
                     },
-                    onNavigationError: { pageLoadFailed = $0 }
-                ) { body, url in
-                    do {
-                        if let captured = try GiftCardMallBridge.parseSummary(body, sourceURL: url) {
-                            let existingTransactions = model.cards.first { $0.id == cardID }?.transactions ?? []
-                            let accepted = model.applyForegroundRefresh(
-                                id: cardID,
-                                result: BalanceResult(balance: captured.balance, transactions: existingTransactions, fetchedAt: Date()),
-                                isAuthoritativeBalance: true
-                            )
-                            if accepted { summary = captured }
-                            return
-                        }
-                        if let summary, let result = try GiftCardMallBridge.parseTransactions(body, sourceURL: url, summary: summary) {
-                            guard !result.transactions.isEmpty else { return }
-                            let existing = model.cards.first { $0.id == cardID }?.transactions ?? []
-                            let merged = BalanceResult(
-                                balance: result.balance,
-                                transactions: TransactionRefreshPolicy.merge(existing: existing, incoming: result.transactions),
-                                fetchedAt: result.fetchedAt
-                            )
-                            model.applyForegroundRefresh(id: cardID, result: merged)
-                        }
-                    } catch {
-                        model.alertMessage = error.localizedDescription
+                    onNavigationError: { failed in
+                        pageLoadFailed = failed
+                        if failed { recordRefresh(RefreshDiagnosticLog.navigationFailed) }
                     }
+                ) { body, url in
+                    receiveCapture(body, sourceURL: url)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(.horizontal, 12)
@@ -5216,7 +5209,61 @@ struct GiftCardMallRefreshView: View {
         return prompt
     }
 
+    private func recordRefresh(_ event: String, rowCount: Int? = nil, status: Int? = nil) {
+        RefreshDiagnosticLog.record(cardID: cardID, sessionID: refreshSessionID,
+                                    event: event, rowCount: rowCount, status: status)
+    }
+
+    private func receiveCapture(_ body: Any, sourceURL: URL?) {
+        let payload = body as? [String: Any]
+        let status = payload?["status"] as? Int
+        if payload?["kind"] as? String == "transactionCaptureFailure" {
+            recordRefresh(RefreshDiagnosticLog.bridgeCaptureFailed, status: status)
+            return
+        }
+        let isTransactionResponse = payload?["kind"] as? String == "networkCapture"
+            && (payload?["url"] as? String)?.contains("/api/card/getCardTransactions") == true
+        if isTransactionResponse { recordRefresh(RefreshDiagnosticLog.transactionResponseReceived, status: status) }
+        do {
+            guard let event = try transactionCapture.receive(body, sourceURL: sourceURL) else {
+                if isTransactionResponse { recordRefresh(RefreshDiagnosticLog.transactionResponseRejected, status: status) }
+                return
+            }
+            switch event {
+            case .summary(let captured, let pending):
+                let existing = model.cards.first { $0.id == cardID }?.transactions ?? []
+                let merged = TransactionRefreshPolicy.merge(existing: existing, incoming: pending)
+                let accepted = model.applyForegroundRefresh(id: cardID,
+                    result: BalanceResult(balance: captured.balance, transactions: merged, fetchedAt: Date()),
+                    isAuthoritativeBalance: true)
+                if accepted { summary = captured }
+                recordRefresh(accepted ? RefreshDiagnosticLog.balanceSaved : RefreshDiagnosticLog.saveFailed, rowCount: pending.count)
+                if accepted && !pending.isEmpty { recordRefresh(RefreshDiagnosticLog.bufferedTransactionsSaved, rowCount: pending.count) }
+            case .waitingForSummary(let count):
+                recordRefresh(RefreshDiagnosticLog.transactionsBuffered, rowCount: count, status: status)
+            case .transactions(let transactions):
+                guard !transactions.isEmpty else {
+                    recordRefresh(RefreshDiagnosticLog.emptyTransactionResponse, rowCount: 0, status: status)
+                    return
+                }
+                guard let captured = transactionCapture.summary else { return }
+                let existing = model.cards.first { $0.id == cardID }?.transactions ?? []
+                let merged = TransactionRefreshPolicy.merge(existing: existing, incoming: transactions)
+                let accepted = model.applyForegroundRefresh(id: cardID,
+                    result: BalanceResult(balance: captured.balance, transactions: merged, fetchedAt: Date()))
+                if accepted { summary = captured }
+                recordRefresh(accepted ? RefreshDiagnosticLog.transactionsSaved : RefreshDiagnosticLog.saveFailed, rowCount: transactions.count, status: status)
+            }
+        } catch {
+            recordRefresh(RefreshDiagnosticLog.transactionParseFailed, status: status)
+            model.alertMessage = error.localizedDescription
+        }
+    }
+
     private func reloadPage() {
+        transactionCapture.reset()
+        refreshSessionID = UUID()
+        recordRefresh(RefreshDiagnosticLog.started)
         model.beginForegroundRefresh(id: cardID)
         summary = nil
         pageLoadFailed = false
@@ -5236,6 +5283,7 @@ struct GiftCardMallRefreshView: View {
         do {
             credentials = try await model.credentialsForAutofill(id: cardID)
             model.beginForegroundRefresh(id: cardID)
+            recordRefresh(RefreshDiagnosticLog.started)
             // Freeze the range before any response updates the saved history.
             transactionFromDate = TransactionRefreshPolicy.fromDate(
                 transactions: model.cards.first { $0.id == cardID }?.transactions ?? [],
@@ -5310,6 +5358,17 @@ struct GiftCardMallWebView: UIViewRepresentable {
             DispatchQueue.main.async {
                 coordinator.onLoadingChange(false)
                 coordinator.onNavigationError(false)
+                if arguments.contains("--ui-testing-transactions-before-balance") {
+                    coordinator.onMessage([
+                        "namespace": GiftCardMallBridge.handlerName,
+                        "parserVersion": GiftCardMallBridge.parserVersion,
+                        "pageHost": trustedURL.host ?? "",
+                        "kind": "networkCapture",
+                        "url": "/api/card/getCardTransactions",
+                        "status": 200,
+                        "responseBody": #"{"success":true,"result":{"transactions":[{"amount":-5,"merchantDescription":"Captured purchase","transactionDate":"2026-12-07T12:00:00Z"}]}}"#
+                    ], trustedURL)
+                }
                 coordinator.onMessage(message, trustedURL)
             }
         } else {
