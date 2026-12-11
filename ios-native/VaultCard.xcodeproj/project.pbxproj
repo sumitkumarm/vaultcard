@@ -46,6 +46,11 @@
 		111111111111111111111142 /* GiftCardMallRefreshCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111042 /* GiftCardMallRefreshCaptureTests.swift */; };
 		111111111111111111111143 /* TransactionCaptureUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111043 /* TransactionCaptureUITests.swift */; };
 		111111111111111111111144 /* RefreshDiagnosticLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111044 /* RefreshDiagnosticLogTests.swift */; };
+		111111111111111111111145 /* CardDuplicateAudit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111045 /* CardDuplicateAudit.swift */; };
+		111111111111111111111146 /* DuplicateCardAuditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111046 /* DuplicateCardAuditView.swift */; };
+		111111111111111111111147 /* CardDuplicateAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111047 /* CardDuplicateAuditTests.swift */; };
+		111111111111111111111148 /* HomeSortUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111048 /* HomeSortUITests.swift */; };
+		111111111111111111111149 /* DuplicateAuditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111049 /* DuplicateAuditUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -109,6 +114,11 @@
 		111111111111111111111042 /* GiftCardMallRefreshCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GiftCardMallRefreshCaptureTests.swift; sourceTree = "<group>"; };
 		111111111111111111111043 /* TransactionCaptureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionCaptureUITests.swift; sourceTree = "<group>"; };
 		111111111111111111111044 /* RefreshDiagnosticLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshDiagnosticLogTests.swift; sourceTree = "<group>"; };
+		111111111111111111111045 /* CardDuplicateAudit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardDuplicateAudit.swift; sourceTree = "<group>"; };
+		111111111111111111111046 /* DuplicateCardAuditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateCardAuditView.swift; sourceTree = "<group>"; };
+		111111111111111111111047 /* CardDuplicateAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardDuplicateAuditTests.swift; sourceTree = "<group>"; };
+		111111111111111111111048 /* HomeSortUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeSortUITests.swift; sourceTree = "<group>"; };
+		111111111111111111111049 /* DuplicateAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateAuditUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -149,6 +159,8 @@
 		111111111111111111111602 /* VaultCard */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111046 /* DuplicateCardAuditView.swift */,
+				111111111111111111111045 /* CardDuplicateAudit.swift */,
 				111111111111111111111041 /* RefreshDiagnosticLog.swift */,
 				111111111111111111111040 /* GiftCardMallRefreshCapture.swift */,
 				111111111111111111111037 /* ActivityMerchantSummary.swift */,
@@ -178,6 +190,7 @@
 		111111111111111111111603 /* VaultCardTests */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111047 /* CardDuplicateAuditTests.swift */,
 				111111111111111111111044 /* RefreshDiagnosticLogTests.swift */,
 				111111111111111111111042 /* GiftCardMallRefreshCaptureTests.swift */,
 				111111111111111111111038 /* ActivityMerchantSummaryTests.swift */,
@@ -199,6 +212,8 @@
 		111111111111111111111604 /* VaultCardUITests */ = {
 			isa = PBXGroup;
 			children = (
+				111111111111111111111049 /* DuplicateAuditUITests.swift */,
+				111111111111111111111048 /* HomeSortUITests.swift */,
 				111111111111111111111043 /* TransactionCaptureUITests.swift */,
 				111111111111111111111039 /* ActivityMerchantsUITests.swift */,
 				111111111111111111111036 /* ExportAndEditUITests.swift */,
@@ -346,6 +361,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111146 /* DuplicateCardAuditView.swift in Sources */,
+				111111111111111111111145 /* CardDuplicateAudit.swift in Sources */,
 				111111111111111111111141 /* RefreshDiagnosticLog.swift in Sources */,
 				111111111111111111111140 /* GiftCardMallRefreshCapture.swift in Sources */,
 				111111111111111111111137 /* ActivityMerchantSummary.swift in Sources */,
@@ -373,6 +390,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111147 /* CardDuplicateAuditTests.swift in Sources */,
 				111111111111111111111144 /* RefreshDiagnosticLogTests.swift in Sources */,
 				111111111111111111111142 /* GiftCardMallRefreshCaptureTests.swift in Sources */,
 				111111111111111111111138 /* ActivityMerchantSummaryTests.swift in Sources */,
@@ -394,6 +412,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				111111111111111111111149 /* DuplicateAuditUITests.swift in Sources */,
+				111111111111111111111148 /* HomeSortUITests.swift in Sources */,
 				111111111111111111111143 /* TransactionCaptureUITests.swift in Sources */,
 				111111111111111111111139 /* ActivityMerchantsUITests.swift in Sources */,
 				111111111111111111111136 /* ExportAndEditUITests.swift in Sources */,

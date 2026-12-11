@@ -54,6 +54,159 @@ final class WebFormAutomationTests: XCTestCase {
         XCTAssertEqual(result, ["01/01/2026", "10/24/2026", "1"])
     }
 
+    func testTransactionDateActivatesInactiveTransactionsTabAndSearches() async throws {
+        let web = try await fixture("""
+        <div role="tablist">
+          <button id="personal-tab" type="button" role="tab" aria-selected="true" aria-controls="personal-panel">Personal Info</button>
+          <button id="transactions-tab" type="button" role="tab" aria-selected="false" aria-controls="transactions-panel">Transactions</button>
+        </div>
+        <section id="personal-panel">Personal information</section>
+        <section id="transactions-panel" style="display:none"></section>
+        """)
+        let formJSON = try javaScriptString(transactionForm)
+        try await web.evaluateJavaScript("""
+        window.transactionTabClicks = 0;
+        const tab = document.querySelector('#transactions-tab');
+        const panel = document.querySelector('#transactions-panel');
+        tab.addEventListener('click', () => {
+          window.transactionTabClicks++;
+          tab.setAttribute('aria-selected', 'true');
+          document.querySelector('#personal-tab').setAttribute('aria-selected', 'false');
+          panel.style.display = '';
+          panel.innerHTML = \(formJSON);
+          panel.querySelector('form').addEventListener('submit', event => {
+            event.preventDefault();
+            document.body.dataset.submissions = String(+(document.body.dataset.submissions || 0) + 1);
+          });
+        });
+        undefined;
+        """)
+        let calendar = Calendar(identifier: .gregorian)
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        try await web.evaluateJavaScript(GiftCardMallBridge.transactionDateScript(fromDate: date, calendar: calendar))
+
+        try await waitFor(web, "document.body.dataset.submissions === '1'")
+        let result = try await web.evaluateJavaScript("[String(window.transactionTabClicks), document.querySelector('#transactions-tab').getAttribute('aria-selected'), document.querySelector('#startDate').value, document.body.dataset.submissions]") as? [String]
+        XCTAssertEqual(result, ["1", "true", "01/01/2026", "1"])
+    }
+
+    func testTransactionDateDoesNotReclickAlreadySelectedTransactionsTab() async throws {
+        let web = try await fixture("""
+        <div role="tablist">
+          <button id="transactions-tab" type="button" role="tab" aria-selected="true" aria-controls="transactions-panel">Transactions</button>
+        </div>
+        <section id="transactions-panel"><div id="pending">Loading transactions</div></section>
+        """)
+        let formJSON = try javaScriptString(transactionForm)
+        try await web.evaluateJavaScript("window.transactionTabClicks = 0; document.querySelector('#transactions-tab').addEventListener('click', () => window.transactionTabClicks++); undefined;")
+        let calendar = Calendar(identifier: .gregorian)
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        try await web.evaluateJavaScript(GiftCardMallBridge.transactionDateScript(fromDate: date, calendar: calendar))
+        try await web.evaluateJavaScript("""
+        setTimeout(() => {
+          const panel = document.querySelector('#transactions-panel');
+          panel.innerHTML = \(formJSON);
+          panel.querySelector('form').addEventListener('submit', event => {
+            event.preventDefault();
+            document.body.dataset.submissions = String(+(document.body.dataset.submissions || 0) + 1);
+          });
+        }, 200);
+        undefined;
+        """)
+
+        try await waitFor(web, "document.body.dataset.submissions === '1'")
+        let result = try await web.evaluateJavaScript("[String(window.transactionTabClicks), document.querySelector('#startDate').value, document.body.dataset.submissions]") as? [String]
+        XCTAssertEqual(result, ["0", "01/01/2026", "1"])
+    }
+
+    func testTransactionDateActivatesTransactionsTabInsertedAfterLogin() async throws {
+        let web = try await fixture("<div id='late-tabs'></div>")
+        let formJSON = try javaScriptString(transactionForm)
+        let calendar = Calendar(identifier: .gregorian)
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        try await web.evaluateJavaScript(GiftCardMallBridge.transactionDateScript(fromDate: date, calendar: calendar))
+        try await web.evaluateJavaScript("""
+        setTimeout(() => {
+          document.querySelector('#late-tabs').innerHTML = `
+            <div role="tablist">
+              <button id="transactions-tab" type="button" role="tab" aria-selected="false" aria-controls="transactions-panel">Transactions</button>
+            </div>
+            <section id="transactions-panel" style="display:none"></section>`;
+          const tab = document.querySelector('#transactions-tab');
+          const panel = document.querySelector('#transactions-panel');
+          window.transactionTabClicks = 0;
+          tab.addEventListener('click', () => {
+            window.transactionTabClicks++;
+            tab.setAttribute('aria-selected', 'true');
+            panel.style.display = '';
+            panel.innerHTML = \(formJSON);
+            panel.querySelector('form').addEventListener('submit', event => {
+              event.preventDefault();
+              document.body.dataset.submissions = String(+(document.body.dataset.submissions || 0) + 1);
+            });
+          });
+        }, 200);
+        undefined;
+        """)
+
+        try await waitFor(web, "document.body.dataset.submissions === '1'")
+        let result = try await web.evaluateJavaScript("[String(window.transactionTabClicks), document.querySelector('#startDate').value, document.body.dataset.submissions]") as? [String]
+        XCTAssertEqual(result, ["1", "01/01/2026", "1"])
+    }
+
+    func testTransactionDatePreservesTrustedPersonalInfoTabSelection() async throws {
+        let web = try await fixture("""
+        <div id="tabs" role="tablist">
+          <button id="personal-tab" type="button" role="tab" aria-selected="true" aria-controls="personal-panel">Personal Info</button>
+        </div>
+        <section id="personal-panel">Personal information</section>
+        """)
+        let calendar = Calendar(identifier: .gregorian)
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        // WKWebView cannot create a real trusted user gesture in this unit fixture.
+        let fixtureScript = GiftCardMallBridge.transactionDateScript(fromDate: date, calendar: calendar)
+            .replacingOccurrences(of: "event.isTrusted", with: "(event.isTrusted || event.__fixtureTrusted === true)")
+        try await web.evaluateJavaScript(fixtureScript)
+        try await web.evaluateJavaScript("""
+        const event = new MouseEvent('click', { bubbles: true });
+        event.__fixtureTrusted = true;
+        document.querySelector('#personal-tab').dispatchEvent(event);
+        setTimeout(() => {
+          document.querySelector('#tabs').insertAdjacentHTML('beforeend',
+            '<button id="transactions-tab" type="button" role="tab" aria-selected="false" aria-controls="transactions-panel">Transactions</button>' +
+            '<section id="transactions-panel" style="display:none"></section>');
+          window.transactionTabClicks = 0;
+          document.querySelector('#transactions-tab').addEventListener('click', () => window.transactionTabClicks++);
+        }, 200);
+        undefined;
+        """)
+        try await Task.sleep(for: .milliseconds(450))
+        let result = try await web.evaluateJavaScript("[String(window.transactionTabClicks || 0), String(!!document.querySelector('#startDate'))]") as? [String]
+        XCTAssertEqual(result, ["0", "false"])
+    }
+
+    func testTransactionDatePreservesTrustedDateChange() async throws {
+        let web = try await fixture(transactionForm)
+        try await web.evaluateJavaScript("document.querySelector('form').addEventListener('submit', event => { event.preventDefault(); document.body.dataset.submissions = '1'; }); undefined;")
+        let calendar = Calendar(identifier: .gregorian)
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        // Restrict the trust marker to this fixture script; production still uses browser isTrusted.
+        let fixtureScript = GiftCardMallBridge.transactionDateScript(fromDate: date, calendar: calendar)
+            .replacingOccurrences(of: "event.isTrusted", with: "(event.isTrusted || event.__fixtureTrusted === true)")
+        try await web.evaluateJavaScript(fixtureScript)
+        try await web.evaluateJavaScript("""
+        const field = document.querySelector('#startDate');
+        field.value = '05/02/2026';
+        const event = new Event('input', { bubbles: true });
+        event.__fixtureTrusted = true;
+        field.dispatchEvent(event);
+        undefined;
+        """)
+        try await Task.sleep(for: .milliseconds(400))
+        let result = try await web.evaluateJavaScript("[document.querySelector('#startDate').value, document.body.dataset.submissions || '0']") as? [String]
+        XCTAssertEqual(result, ["05/02/2026", "0"])
+    }
+
     func testCardSubmissionWaitsForIssuerInitializationAndForwardsCallback() async throws {
         let web = try await fixture(cardForm() + """
         <script>
@@ -153,6 +306,10 @@ final class WebFormAutomationTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTFail("Timed out waiting for local form automation")
+    }
+
+    private func javaScriptString(_ value: String) throws -> String {
+        try XCTUnwrap(String(data: JSONEncoder().encode(value), encoding: .utf8))
     }
 }
 

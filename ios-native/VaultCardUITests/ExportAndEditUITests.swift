@@ -13,6 +13,9 @@ final class ExportAndEditUITests: XCTestCase {
         app.buttons["activity.export"].tap()
         XCTAssertTrue(app.staticTexts["Export 1 transaction matching your current search, filters, and sort order."].waitForExistence(timeout: 5))
         let email = app.textFields["activity.export.email"]
+        if app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "In-app email is unavailable")).firstMatch.exists {
+            XCTAssertFalse(app.buttons["activity.export.compose"].isEnabled)
+        }
         email.tap()
         email.typeText("exports@example.com")
         XCTAssertEqual(email.value as? String, "exports@example.com")

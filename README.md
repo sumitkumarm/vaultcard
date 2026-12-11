@@ -95,3 +95,20 @@ refresh session by UUID and record capture/save stages, row counts, and HTTP sta
 They do not contain credentials, merchant names, amounts, URLs, or response bodies.
 Diagnostics begin with this version; earlier failed refreshes cannot be reconstructed
 from this log.
+
+After issuer login, VaultCard selects the visible Transactions tab when needed before
+applying the transaction date range. It leaves an already selected tab alone and stops
+automation when you explicitly change tabs or dates. Card sorting is available by tapping
+the list heading above recent cards instead of a toolbar icon.
+
+Manual additions, scans, bulk imports, and card-number edits reject an exact saved card
+number, including archived cards. Matching suffixes alone are allowed. The vault audits
+existing records once per unlocked app launch, and Settings → Check for Duplicate Cards
+shows a fresh report. Audit results retain names, IDs, and last-four digits only in a
+protected local cache; they do not remove cards or histories. Existing checked copies
+should be reviewed before deletion.
+
+Compose in VaultCard uses the native in-app Mail composer only when iOS has a configured
+mail account. It no longer silently opens the share sheet when email is unavailable.
+Account-independent direct sending requires a separately configured delivery service or
+an authenticated email-provider integration.

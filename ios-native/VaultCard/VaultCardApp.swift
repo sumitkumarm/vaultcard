@@ -1789,6 +1789,9 @@ struct AppEnvironment {
                     )
                 }
             }
+            if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-duplicate-card") {
+                _ = try cardRepository.addCard(CardInput(cardNumber: "4111111111111111", expiry: "09/29", cvv: "123", nickname: "Legacy Duplicate"))
+            }
             if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-zero-card"),
                let zeroCard = try cardRepository.getCards().first(where: { $0.last4 == "1111" }) {
                 try cardRepository.applyBalanceResult(
@@ -1848,6 +1851,7 @@ final class AppModel {
     private var automaticArchiveDates: [String: Date] = [:]
     private var authoritativeBalanceRefreshIDs: [String: UUID] = [:]
     private var hasStarted = false
+    private var hasAuditedDuplicates = false
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -1952,6 +1956,7 @@ final class AppModel {
         guard CardRules.isValidCardNumber(input.cardNumber) || (allowConfirmedNumber && BulkCardReview.canConfirmNumber(input.cardNumber)) else { throw VaultError.validation("Enter a valid Visa or Mastercard number.") }
         guard CardRules.validateExpiry(input.expiry) else { throw VaultError.validation("Use MM/YY.") }
         guard (allowMissingCVV && input.cvv.isEmpty) || CardRules.validateCVV(input.cvv) else { throw VaultError.validation("Enter a valid CVV.") }
+        try rejectDuplicateCardNumber(input.cardNumber)
         var resolvedInput = input
         let defaultSuggestion = CardRules.suggestedNickname(for: input.cardNumber)
         let trimmedNickname = input.nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1962,6 +1967,44 @@ final class AppModel {
         let id = try environment.cardRepository.addCard(resolvedInput)
         reloadCards()
         return id
+    }
+
+    func auditDuplicateCards() throws -> DuplicateCardAuditReport {
+        let snapshot = try environment.cardRepository.getCards()
+        let report = try CardDuplicateAudit.makeReport(cards: snapshot) { cardID in
+            try environment.cardRepository.getCredentials(cardID: cardID)
+        }
+        try CardDuplicateAudit.writeLatest(report)
+        return report
+    }
+
+    private func rejectDuplicateCardNumber(_ cardNumber: String, excluding cardID: String? = nil) throws {
+        let number = CardRules.digitsOnly(cardNumber)
+        let last4 = String(number.suffix(4))
+        let candidates: [VaultCard]
+        do {
+            candidates = try environment.cardRepository.getCards()
+                .filter { $0.id != cardID && $0.last4 == last4 }
+                .sorted { $0.id < $1.id }
+        } catch {
+            throw VaultError.validation("Couldn’t verify saved cards for duplicates. Try again before saving.")
+        }
+
+        for card in candidates {
+            let existingNumber: String
+            do {
+                existingNumber = CardRules.digitsOnly(
+                    try environment.cardRepository.getCredentials(cardID: card.id).cardNumber
+                )
+            } catch {
+                throw VaultError.validation("Couldn’t verify saved cards for duplicates. Try again before saving.")
+            }
+            guard existingNumber == number else { continue }
+            let archiveNote = card.isArchived ? " (archived)" : ""
+            throw VaultError.validation(
+                "This card is already saved as \(card.displayName), ending in \(card.last4)\(archiveNote)."
+            )
+        }
     }
 
     // Compare secure full numbers, never suffixes, CVV, or expiry. Archived cards count too.
@@ -2067,6 +2110,7 @@ final class AppModel {
         guard CardRules.validateCVV(cvv) || (cvv.isEmpty && previous.cvv.isEmpty) else {
             throw VaultError.validation("Enter a 3 or 4 digit CVV.")
         }
+        try rejectDuplicateCardNumber(number, excluding: cardID)
         let updated = CardCredentials(cardNumber: number, expiry: expiry, cvv: cvv, pin: previous.pin)
         guard updated != previous else { return }
         try environment.cardRepository.updateCredentials(cardID: cardID, credentials: updated)
@@ -2322,6 +2366,7 @@ final class AppModel {
         guard settings.appLockEnabled else {
             isLocked = false
             cleanUncheckedDuplicatesIfNeeded()
+            auditDuplicatesIfNeeded()
             return
         }
         guard !isAuthenticating else { return }
@@ -2330,7 +2375,20 @@ final class AppModel {
         let authenticated = await environment.biometricService.authenticate(reason: "Unlock your card vault")
         isAuthenticating = false
         isLocked = !authenticated
-        if authenticated { cleanUncheckedDuplicatesIfNeeded() }
+        if authenticated {
+            cleanUncheckedDuplicatesIfNeeded()
+            auditDuplicatesIfNeeded()
+        }
+    }
+
+    private func auditDuplicatesIfNeeded() {
+        guard !isLocked, !hasAuditedDuplicates else { return }
+        do {
+            _ = try auditDuplicateCards()
+            hasAuditedDuplicates = true
+        } catch {
+            // Leave the audit pending when protected credentials are unavailable.
+        }
     }
 
     private func saveSettings() {
@@ -2815,18 +2873,6 @@ struct CardListView: View {
                     .accessibilityLabel("Activity")
                     .accessibilityHint("Show transactions across all cards")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(CardSortOption.allCases) { option in
-                            Button(option.label) {
-                                searchIsFocused = false
-                                model.setSort(option)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                    }
-                }
             }
         }
         .onPreferenceChange(CardSearchRowFramePreferenceKey.self) { searchRowFrame = $0 }
@@ -3162,9 +3208,42 @@ struct CardListView: View {
     @ViewBuilder
     private func recentCardRows(_ visibleCards: [VaultCard]) -> some View {
         HStack {
-            Text(isSelectingRecentCards ? "\(selectedCardIDs.count) Selected" : model.settings.sortOption.listHeading)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+            if isSelectingRecentCards {
+                Text("\(selectedCardIDs.count) Selected")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            } else {
+                Menu {
+                    ForEach(CardSortOption.allCases) { option in
+                        Button {
+                            searchIsFocused = false
+                            model.setSort(option)
+                        } label: {
+                            if model.settings.sortOption == option {
+                                Label(option.label, systemImage: "checkmark")
+                            } else {
+                                Text(option.label)
+                            }
+                        }
+                        .accessibilityIdentifier("cards.sort.\(option.rawValue)")
+                        .accessibilityValue(model.settings.sortOption == option ? "Selected" : "Not selected")
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(model.settings.sortOption.listHeading)
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("cards.sort")
+                .accessibilityLabel("Sort cards")
+                .accessibilityValue(model.settings.sortOption.listHeading)
+                .accessibilityHint("Change the card order")
+            }
             Spacer()
             if isSelectingRecentCards {
                 Button(action: cancelSelection) {
@@ -3179,6 +3258,9 @@ struct CardListView: View {
             } else {
                 Button("Select") { beginSelection() }
                     .font(.subheadline.weight(.semibold))
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("cards.bulk.select")
                     .accessibilityLabel("Select cards")
             }
@@ -5217,6 +5299,10 @@ struct GiftCardMallRefreshView: View {
     private func receiveCapture(_ body: Any, sourceURL: URL?) {
         let payload = body as? [String: Any]
         let status = payload?["status"] as? Int
+        if payload?["kind"] as? String == "transactionsTabSelected" {
+            recordRefresh(RefreshDiagnosticLog.transactionsTabSelected)
+            return
+        }
         if payload?["kind"] as? String == "transactionCaptureFailure" {
             recordRefresh(RefreshDiagnosticLog.bridgeCaptureFailed, status: status)
             return
@@ -5745,6 +5831,7 @@ struct AppIconPickerView: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var selectedAppIconName = UIApplication.shared.alternateIconName
+    @State private var duplicateAudit: DuplicateAuditPresentation?
 
     var body: some View {
         @Bindable var model = model
@@ -5765,6 +5852,21 @@ struct SettingsView: View {
                         }
                     }
                     Text("The center plus button opens this method directly. Manual entry remains available from the scan screen.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Card Integrity") {
+                    Button {
+                        do {
+                            duplicateAudit = DuplicateAuditPresentation(report: try model.auditDuplicateCards())
+                        } catch {
+                            model.alertMessage = "Could not check duplicate cards. Unlock the vault and try again."
+                        }
+                    } label: {
+                        Label("Check for Duplicate Cards", systemImage: "rectangle.on.rectangle")
+                    }
+                    .accessibilityIdentifier("settings.checkDuplicates")
+                    Text("New cards and card-number edits are checked automatically against active and archived cards.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -5902,6 +6004,9 @@ struct SettingsView: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .vaultFloatingBarScrollClearance()
+        }
+        .sheet(item: $duplicateAudit) { presentation in
+            DuplicateCardAuditView(report: presentation.report)
         }
         .navigationTitle("Settings")
         .onAppear {

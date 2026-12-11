@@ -18,6 +18,8 @@ extension GiftCardMallBridge {
           let searchClicked = false;
           let processScheduled = false;
           let readinessTimer = null;
+          let transactionTabTimer = null;
+          let transactionTabResolved = false;
           let observer = null;
 
           const dateForField = field => {
@@ -47,18 +49,22 @@ extension GiftCardMallBridge {
             if (stopped) { return; }
             stopped = true;
             if (readinessTimer !== null) { clearTimeout(readinessTimer); readinessTimer = null; }
+            if (transactionTabTimer !== null) { clearTimeout(transactionTabTimer); transactionTabTimer = null; }
             if (observer) { observer.disconnect(); observer = null; }
             ['pointerdown', 'touchstart', 'keydown', 'beforeinput', 'input', 'change', 'click', 'submit']
               .forEach(type => document.removeEventListener(type, onUserInteraction, true));
           };
 
           function onUserInteraction(event) {
-            if (stopped || searchClicked || !event.isTrusted) { return; }
+            if (stopped || searchClicked) { return; }
             const target = event.target;
             if (!target || typeof target.closest !== 'function') { return; }
-            if (target.closest('form.date-form, #startDate, #End, #btn-search-transaction')) {
+            if (event.isTrusted && target.closest('form.date-form, #startDate, #End, #btn-search-transaction')) {
               cleanup();
+              return;
             }
+            const tabControl = tabControlForTarget(target);
+            if (event.isTrusted && tabControl && !isTransactionsTab(tabControl)) { cleanup(); }
           }
 
           const buttonIsReady = button => button
@@ -70,6 +76,82 @@ extension GiftCardMallBridge {
             && element.isConnected
             && element.getClientRects().length > 0
             && window.getComputedStyle(element).visibility !== 'hidden';
+
+          const knownTransactionTargets = new Set([
+            'transaction', 'transactions', 'transactiontab', 'transactionstab',
+            'tabtransaction', 'tabtransactions', 'transactionhistory', 'transactionshistory',
+            'transactionpanel', 'transactionspanel', 'transactionpane', 'transactionspane',
+            'transactioncontent', 'transactionscontent'
+          ]);
+          const normalizeTargetId = value => String(value || '').replace(/^#/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const tabControls = () => Array.from(document.querySelectorAll(
+            '[role="tab"], [data-bs-toggle="tab"], [data-toggle="tab"], .nav-tabs a, .nav-tabs button'
+          ));
+          const isSemanticTabControl = control => {
+            if (!control) { return false; }
+            if ((control.getAttribute('role') || '').toLowerCase() === 'tab'
+                || (control.getAttribute('data-bs-toggle') || '').toLowerCase() === 'tab'
+                || (control.getAttribute('data-toggle') || '').toLowerCase() === 'tab') { return true; }
+            if (!control.closest('.nav-tabs')) { return false; }
+            if (control.matches('a')) {
+              return /^#[^\\s]+$/.test(control.getAttribute('href') || '')
+                || !!control.getAttribute('data-bs-target') || !!control.getAttribute('data-target');
+            }
+            return control.matches('button') && (control.getAttribute('type') || '').toLowerCase() === 'button';
+          };
+          const tabTargetIds = control => {
+            const ids = (control.getAttribute('aria-controls') || '').split(/\\s+/).filter(Boolean);
+            const href = control.getAttribute('href') || '';
+            if (/^#[^\\s]+$/.test(href)) { ids.push(href.slice(1)); }
+            const target = control.getAttribute('data-bs-target') || control.getAttribute('data-target') || '';
+            if (/^#[^\\s]+$/.test(target)) { ids.push(target.slice(1)); }
+            return ids;
+          };
+          const tabIdentifiers = control => control.id ? tabTargetIds(control).concat(control.id) : tabTargetIds(control);
+          const isTransactionsTab = control => {
+            if (!isSemanticTabControl(control)) { return false; }
+            const label = (control.getAttribute('aria-label') || control.textContent || '').trim().replace(/\\s+/g, ' ').toLowerCase();
+            return label === 'transactions' || tabIdentifiers(control).some(id => knownTransactionTargets.has(normalizeTargetId(id)));
+          };
+          const tabControlForTarget = target => {
+            const control = target.closest('[role="tab"], [data-bs-toggle="tab"], [data-toggle="tab"], .nav-tabs a, .nav-tabs button');
+            return isSemanticTabControl(control) ? control : null;
+          };
+          const tabIsEnabled = control => control
+            && control.disabled !== true
+            && control.getAttribute('aria-disabled') !== 'true'
+            && !control.classList.contains('disabled')
+            && !(control.closest('li') && control.closest('li').classList.contains('disabled'));
+          const tabIsActive = control => {
+            const active = element => element && (
+              element.classList.contains('active')
+              || element.classList.contains('selected')
+              || element.getAttribute('aria-selected') === 'true'
+              || element.getAttribute('aria-current') === 'page'
+            );
+            if (active(control) || active(control.closest('li'))) { return true; }
+            return tabTargetIds(control).some(id => {
+              const panel = document.getElementById(id);
+              return panel !== control && (active(panel) || isElementVisible(panel));
+            });
+          };
+          const activateTransactionsTabIfNeeded = () => {
+            if (transactionTabResolved || stopped || searchClicked) { return; }
+            const visibleTabs = tabControls().filter(control => isTransactionsTab(control)
+              && tabIsEnabled(control) && isElementVisible(control));
+            if (visibleTabs.length === 0) { return; }
+            transactionTabResolved = true;
+            const activeTab = visibleTabs.find(tabIsActive);
+            if (!activeTab) {
+              visibleTabs[0].click();
+              try {
+                window.webkit.messageHandlers.\(handlerName).postMessage({
+                  namespace: '\(handlerName)', parserVersion: \(parserVersion),
+                  pageHost: window.location.hostname, kind: 'transactionsTabSelected'
+                });
+              } catch (_) {}
+            }
+          };
 
           const formIsReady = (form, fromField, button) => {
             if (!form || !form.isConnected || !isElementVisible(fromField) || !isElementVisible(button)) { return false; }
@@ -94,9 +176,14 @@ extension GiftCardMallBridge {
           const processTransactionForm = () => {
             if (stopped || searchClicked) { return; }
             const transactionForm = findTransactionForm();
-            if (!transactionForm) { return; }
+            if (!transactionForm) { activateTransactionsTabIfNeeded(); return; }
 
             const { form, fromField, searchButton } = transactionForm;
+            if (!isElementVisible(form) || !isElementVisible(fromField) || !isElementVisible(searchButton)) {
+              activateTransactionsTabIfNeeded();
+              return;
+            }
+            transactionTabResolved = true;
             const expectedValue = dateForField(fromField);
             if (!initializedInputs.has(fromField)) {
               initializedInputs.add(fromField);
@@ -141,8 +228,10 @@ extension GiftCardMallBridge {
             childList: true,
             subtree: true,
             attributes: true,
-            attributeFilter: ['disabled', 'aria-disabled', 'class', 'placeholder']
+            attributeFilter: ['disabled', 'aria-disabled', 'aria-selected', 'aria-controls', 'class', 'placeholder', 'href', 'role', 'data-bs-toggle', 'data-toggle', 'data-bs-target', 'data-target', 'hidden', 'style']
           });
+          // Allow the issuer login/challenge workflow the same two-minute window as autofill.
+          transactionTabTimer = setTimeout(cleanup, 120000);
           processTransactionForm();
         })();
         """
