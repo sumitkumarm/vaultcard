@@ -1802,6 +1802,20 @@ struct AppEnvironment {
                 try cardRepository.applyBalanceResult(cardID: copyID, result: BalanceResult(balance: 91.50, transactions: [copyCoffee], fetchedAt: now.addingTimeInterval(-3600)))
                 try cardRepository.applyBalanceResult(cardID: original.id, result: BalanceResult(balance: 66.50, transactions: [coffee, groceries], fetchedAt: now))
             }
+            if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-attention") {
+                for card in try cardRepository.getCards() {
+                    let now = Date()
+                    let transactions = [
+                        CardTransaction(date: now.addingTimeInterval(-172800), description: "Initial load", amount: 200),
+                        CardTransaction(date: now.addingTimeInterval(-86400), description: "Costco", amount: -75)
+                    ]
+                    try cardRepository.applyBalanceResult(cardID: card.id, result: BalanceResult(
+                        balance: card.nickname == "Test Atlas" ? 120 : 125,
+                        transactions: transactions,
+                        fetchedAt: card.nickname == "Test Nova" ? now.addingTimeInterval(-10 * 86400) : now
+                    ))
+                }
+            }
             if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-zero-card"),
                let zeroCard = try cardRepository.getCards().first(where: { $0.last4 == "1111" }) {
                 try cardRepository.applyBalanceResult(
@@ -2802,7 +2816,7 @@ struct CardListView: View {
     private enum CardFilter: String, CaseIterable {
         case all = "All"
         case upToDate = "Up to Date"
-        case needsRefresh = "Needs Refresh"
+        case needsAttention = "Needs Attention"
         case zeroBalance = "$0 Balance"
     }
 
@@ -2827,16 +2841,17 @@ struct CardListView: View {
 
     private var visibleCards: [VaultCard] {
         let filtered: [VaultCard]
+        let now = Date()
         switch selectedFilter {
         case .all:
             filtered = model.sortedActiveCards
         case .upToDate:
             filtered = model.sortedActiveCards.filter {
-                $0.balanceFreshness(refreshAfterDays: model.settings.refreshAfterDays) == .upToDate
+                !$0.needsAttention(at: now, refreshAfterDays: model.settings.refreshAfterDays)
             }
-        case .needsRefresh:
+        case .needsAttention:
             filtered = model.sortedActiveCards.filter {
-                $0.balanceFreshness(refreshAfterDays: model.settings.refreshAfterDays) == .needsRefresh
+                $0.needsAttention(at: now, refreshAfterDays: model.settings.refreshAfterDays)
             }
         case .zeroBalance:
             filtered = model.sortedActiveCards.filter { $0.balance?.isFinite == true && $0.balance == 0 }
@@ -2869,6 +2884,9 @@ struct CardListView: View {
                 filterRow
                 if selectedFilter == .zeroBalance {
                     zeroBalanceArchiveInfo
+                }
+                if selectedFilter == .needsAttention {
+                    attentionExplanation
                 }
 
                 if visibleCards.isEmpty && archivedSearchResults.isEmpty {
@@ -3084,19 +3102,35 @@ struct CardListView: View {
     private var filterRow: some View {
         let cards = model.sortedActiveCards
         let now = Date()
-        let upToDateCount = cards.reduce(0) {
-            $0 + ($1.balanceFreshness(at: now, refreshAfterDays: model.settings.refreshAfterDays) == .upToDate ? 1 : 0)
+        let needsAttentionCount = cards.reduce(0) {
+            $0 + ($1.needsAttention(at: now, refreshAfterDays: model.settings.refreshAfterDays) ? 1 : 0)
         }
+        let upToDateCount = cards.count - needsAttentionCount
         let zeroBalanceCount = model.knownZeroBalanceActiveCardIDs.count
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 filterButton(.all, count: cards.count)
                 filterButton(.upToDate, count: upToDateCount)
-                filterButton(.needsRefresh, count: cards.count - upToDateCount)
+                filterButton(.needsAttention, count: needsAttentionCount)
                 filterButton(.zeroBalance, count: zeroBalanceCount)
             }
         }
         .cardListRowStyle(verticalPadding: 2)
+    }
+
+    private var attentionExplanation: some View {
+        VaultSurface(padding: 12) {
+            Label(
+                "Needs a refresh or the saved transactions don’t match the reported balance.",
+                systemImage: "info.circle"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityIdentifier("cards.attention.explanation")
+        .cardListRowStyle(verticalPadding: 4)
     }
 
     @ViewBuilder
@@ -3106,7 +3140,24 @@ struct CardListView: View {
         let zeroBalanceActiveCards = model.sortedActiveCards.filter {
             $0.balance?.isFinite == true && $0.balance == 0
         }
-        if selectedFilter == .zeroBalance {
+        if selectedFilter == .needsAttention && searchQuery.isEmpty {
+            VaultSurface {
+                VStack(spacing: 12) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 42))
+                        .foregroundStyle(.secondary)
+                    Text("Nothing needs attention")
+                        .font(.title2.bold())
+                    Text("No active cards currently need a refresh or have a detected balance mismatch.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+            }
+            .cardListRowStyle()
+        } else if selectedFilter == .zeroBalance {
             let description: String = {
                 if !searchText.isEmpty && !zeroBalanceActiveCards.isEmpty {
                     return "No $0 cards match your search. Try another card name, network, or last four digits."
@@ -4002,10 +4053,12 @@ private extension View {
 
 struct CardRow: View {
     var card: VaultCard
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let isKnownZeroBalance = !card.isArchived && card.balance?.isFinite == true && card.balance == 0
         let isLowBalance = !card.isArchived && card.balance?.isFinite == true && (card.balance ?? 0) > 0 && (card.balance ?? 10) < 10
+        let hasBalanceMismatch = CardBalanceReconciliation.evaluate(card).isMismatch
         HStack(spacing: 12) {
             VaultNetworkRowIcon(network: card.network)
             VStack(alignment: .leading, spacing: 3) {
@@ -4056,6 +4109,13 @@ struct CardRow: View {
                         .accessibilityLabel(card.lastFetchedAt.map {
                             "Last refreshed \($0.formatted(date: .complete, time: .shortened))"
                         } ?? "Never refreshed")
+                }
+                if hasBalanceMismatch {
+                    Label("Balance mismatch", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(colorScheme == .light ? Color(red: 0.58, green: 0.32, blue: 0) : VaultTheme.warning)
+                        .accessibilityHint("Open card details to compare the saved balance with its transactions.")
+                        .accessibilityIdentifier("cards.balance-mismatch.\(card.id)")
                 }
             }
         }
@@ -4963,6 +5023,7 @@ struct CardDetailView: View {
                 .accessibilityIdentifier("detail.addCVV")
             }
             topActions(card)
+            CardBalanceReconciliationPanel(card: card)
             LowBalanceCardPanel(card: card, reminder: model.useReminders[cardID], onRemind: {
                 showUseReminder = true
             }, onCancel: {

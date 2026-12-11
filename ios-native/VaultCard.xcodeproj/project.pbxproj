@@ -53,6 +53,10 @@
 		111111111111111111111149 /* DuplicateAuditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111049 /* DuplicateAuditUITests.swift */; };
 		111111111111111111111150 /* DuplicateCardReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111050 /* DuplicateCardReview.swift */; };
 		111111111111111111111151 /* DuplicateCardReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111051 /* DuplicateCardReviewTests.swift */; };
+		111111111111111111111152 /* CardBalanceReconciliation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111052 /* CardBalanceReconciliation.swift */; };
+		111111111111111111111153 /* CardBalanceReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111053 /* CardBalanceReconciliationTests.swift */; };
+		111111111111111111111154 /* CardBalanceReconciliationPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111054 /* CardBalanceReconciliationPanel.swift */; };
+		111111111111111111111155 /* CardAttentionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111111111111111111111055 /* CardAttentionUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -123,6 +127,10 @@
 		111111111111111111111049 /* DuplicateAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateAuditUITests.swift; sourceTree = "<group>"; };
 		111111111111111111111050 /* DuplicateCardReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateCardReview.swift; sourceTree = "<group>"; };
 		111111111111111111111051 /* DuplicateCardReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateCardReviewTests.swift; sourceTree = "<group>"; };
+		111111111111111111111052 /* CardBalanceReconciliation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardBalanceReconciliation.swift; sourceTree = "<group>"; };
+		111111111111111111111053 /* CardBalanceReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardBalanceReconciliationTests.swift; sourceTree = "<group>"; };
+		111111111111111111111054 /* CardBalanceReconciliationPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardBalanceReconciliationPanel.swift; sourceTree = "<group>"; };
+		111111111111111111111055 /* CardAttentionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardAttentionUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -164,8 +172,10 @@
 			isa = PBXGroup;
 			children = (
 				111111111111111111111046 /* DuplicateCardAuditView.swift */,
+				111111111111111111111054 /* CardBalanceReconciliationPanel.swift */,
 				111111111111111111111045 /* CardDuplicateAudit.swift */,
 				111111111111111111111050 /* DuplicateCardReview.swift */,
+				111111111111111111111052 /* CardBalanceReconciliation.swift */,
 				111111111111111111111041 /* RefreshDiagnosticLog.swift */,
 				111111111111111111111040 /* GiftCardMallRefreshCapture.swift */,
 				111111111111111111111037 /* ActivityMerchantSummary.swift */,
@@ -197,6 +207,7 @@
 			children = (
 				111111111111111111111047 /* CardDuplicateAuditTests.swift */,
 				111111111111111111111051 /* DuplicateCardReviewTests.swift */,
+				111111111111111111111053 /* CardBalanceReconciliationTests.swift */,
 				111111111111111111111044 /* RefreshDiagnosticLogTests.swift */,
 				111111111111111111111042 /* GiftCardMallRefreshCaptureTests.swift */,
 				111111111111111111111038 /* ActivityMerchantSummaryTests.swift */,
@@ -219,6 +230,7 @@
 			isa = PBXGroup;
 			children = (
 				111111111111111111111049 /* DuplicateAuditUITests.swift */,
+				111111111111111111111055 /* CardAttentionUITests.swift */,
 				111111111111111111111048 /* HomeSortUITests.swift */,
 				111111111111111111111043 /* TransactionCaptureUITests.swift */,
 				111111111111111111111039 /* ActivityMerchantsUITests.swift */,
@@ -368,8 +380,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				111111111111111111111146 /* DuplicateCardAuditView.swift in Sources */,
+				111111111111111111111154 /* CardBalanceReconciliationPanel.swift in Sources */,
 				111111111111111111111145 /* CardDuplicateAudit.swift in Sources */,
 				111111111111111111111150 /* DuplicateCardReview.swift in Sources */,
+				111111111111111111111152 /* CardBalanceReconciliation.swift in Sources */,
 				111111111111111111111141 /* RefreshDiagnosticLog.swift in Sources */,
 				111111111111111111111140 /* GiftCardMallRefreshCapture.swift in Sources */,
 				111111111111111111111137 /* ActivityMerchantSummary.swift in Sources */,
@@ -399,6 +413,7 @@
 			files = (
 				111111111111111111111147 /* CardDuplicateAuditTests.swift in Sources */,
 				111111111111111111111151 /* DuplicateCardReviewTests.swift in Sources */,
+				111111111111111111111153 /* CardBalanceReconciliationTests.swift in Sources */,
 				111111111111111111111144 /* RefreshDiagnosticLogTests.swift in Sources */,
 				111111111111111111111142 /* GiftCardMallRefreshCaptureTests.swift in Sources */,
 				111111111111111111111138 /* ActivityMerchantSummaryTests.swift in Sources */,
@@ -421,6 +436,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				111111111111111111111149 /* DuplicateAuditUITests.swift in Sources */,
+				111111111111111111111155 /* CardAttentionUITests.swift in Sources */,
 				111111111111111111111148 /* HomeSortUITests.swift in Sources */,
 				111111111111111111111143 /* TransactionCaptureUITests.swift in Sources */,
 				111111111111111111111139 /* ActivityMerchantsUITests.swift in Sources */,
