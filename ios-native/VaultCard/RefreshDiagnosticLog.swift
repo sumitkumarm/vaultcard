@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 enum RefreshDiagnosticLog {
     static let started = "started"
+    static let transactionsTabSelected = "transactions_tab_selected"
     static let bridgeCaptureFailed = "bridge_capture_failed"
     static let transactionResponseReceived = "transaction_response_received"
     static let transactionResponseRejected = "transaction_response_rejected"
@@ -18,6 +19,7 @@ enum RefreshDiagnosticLog {
     private static let maximumEvents = 200
     private static let allowedEvents: Set<String> = [
         started,
+        transactionsTabSelected,
         bridgeCaptureFailed,
         transactionResponseReceived,
         transactionResponseRejected,

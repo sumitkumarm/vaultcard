@@ -356,9 +356,9 @@ final class VaultCardTests: XCTestCase {
             scanner: StaticCardScanner()
         )
         let model = AppModel(environment: environment)
-        let activeID = try model.addCard(validInput(nickname: "Active"))
-        let archivedID1 = try model.addCard(validInput(nickname: "Archived One"))
-        let archivedID2 = try model.addCard(validInput(nickname: "Archived Two"))
+        let activeID = try model.addCard(validInput(nickname: "Active", cardNumber: "4111111111111111"))
+        let archivedID1 = try model.addCard(validInput(nickname: "Archived One", cardNumber: "5555555555554444"))
+        let archivedID2 = try model.addCard(validInput(nickname: "Archived Two", cardNumber: "4012888888881881"))
 
         XCTAssertEqual(Set(model.sortedActiveCards.map(\.id)), Set([activeID, archivedID1, archivedID2]))
         XCTAssertTrue(model.sortedArchivedCards.isEmpty)
@@ -393,9 +393,9 @@ final class VaultCardTests: XCTestCase {
             scanner: StaticCardScanner()
         )
         let model = AppModel(environment: environment)
-        let lowID = try model.addCard(validInput(nickname: "Low"))
-        let highID = try model.addCard(validInput(nickname: "High"))
-        let archivedID = try model.addCard(validInput(nickname: "Archived"))
+        let lowID = try model.addCard(validInput(nickname: "Low", cardNumber: "4111111111111111"))
+        let highID = try model.addCard(validInput(nickname: "High", cardNumber: "5555555555554444"))
+        let archivedID = try model.addCard(validInput(nickname: "Archived", cardNumber: "4012888888881881"))
 
         model.applyForegroundRefresh(
             id: lowID,
@@ -445,9 +445,9 @@ final class VaultCardTests: XCTestCase {
             scanner: StaticCardScanner()
         )
         let model = AppModel(environment: environment)
-        let deletedID1 = try model.addCard(validInput(nickname: "Delete One"))
-        let deletedID2 = try model.addCard(validInput(nickname: "Delete Two"))
-        let survivorID = try model.addCard(validInput(nickname: "Keep Me"))
+        let deletedID1 = try model.addCard(validInput(nickname: "Delete One", cardNumber: "4111111111111111"))
+        let deletedID2 = try model.addCard(validInput(nickname: "Delete Two", cardNumber: "5555555555554444"))
+        let survivorID = try model.addCard(validInput(nickname: "Keep Me", cardNumber: "4012888888881881"))
         let survivorCredentials = try repository.getCredentials(cardID: survivorID)
 
         try model.deleteCards(ids: [deletedID1, deletedID2])
@@ -666,8 +666,8 @@ final class VaultCardTests: XCTestCase {
         XCTAssertEqual(store.records.count, 1)
     }
 
-    private func validInput(nickname: String = "Test") -> CardInput {
-        CardInput(cardNumber: "4111111111111111", expiry: "09/29", cvv: "123", nickname: nickname)
+    private func validInput(nickname: String = "Test", cardNumber: String = "4111111111111111") -> CardInput {
+        CardInput(cardNumber: cardNumber, expiry: "09/29", cvv: "123", nickname: nickname)
     }
 }
 

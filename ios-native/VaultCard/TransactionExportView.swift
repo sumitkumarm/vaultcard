@@ -50,11 +50,11 @@ struct TransactionExportView: View {
                         .accessibilityIdentifier("activity.export.email")
                     Toggle("Remember this email", isOn: $rememberEmail)
                         .accessibilityIdentifier("activity.export.remember")
-                    Button("Compose Email") { prepareExport(emailing: true) }
-                        .disabled(!validEmail)
+                    Button("Compose in VaultCard") { prepareExport(emailing: true) }
+                        .disabled(!validEmail || !MFMailComposeViewController.canSendMail())
                         .accessibilityIdentifier("activity.export.compose")
                     if !MFMailComposeViewController.canSendMail() {
-                        Text("To compose here, add an account in Apple Mail. You can also use Share or Save File to send the attachment with another email app.")
+                        Text("In-app email is unavailable because this iPhone has no configured Mail account. Add an account in iOS Mail settings to use the built-in composer. Share or Save File remains a separate option.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -106,6 +106,10 @@ struct TransactionExportView: View {
     private func prepareExport(emailing: Bool) {
         do {
             errorMessage = nil
+            guard !emailing || MFMailComposeViewController.canSendMail() else {
+                errorMessage = "In-app email is unavailable. Configure a Mail account on this iPhone first."
+                return
+            }
             if rememberEmail && validEmail { rememberedEmail = trimmedEmail }
             else if !rememberEmail { rememberedEmail = "" }
             let data = TransactionExporter.data(rows: rows, format: format)
@@ -118,7 +122,7 @@ struct TransactionExportView: View {
             let attachment = ExportAttachment(data: data, fileName: fileName,
                 mimeType: format == .csv ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 url: url, recipient: trimmedEmail)
-            if emailing && MFMailComposeViewController.canSendMail() { mailAttachment = attachment }
+            if emailing { mailAttachment = attachment }
             else { shareAttachment = attachment }
         } catch { errorMessage = error.localizedDescription }
     }
