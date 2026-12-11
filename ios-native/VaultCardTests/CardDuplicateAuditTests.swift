@@ -68,6 +68,126 @@ final class CardDuplicateAuditTests: XCTestCase {
         XCTAssertEqual(try repository.getCredentials(cardID: originalID).expiry, "10/29")
     }
 
+    func testCredentialEditAllowsLegacyDuplicateWhenPANIsUnchanged() throws {
+        let (model, repository, _) = try makeModel()
+        _ = try repository.addCard(input("4111111111111111", nickname: "Original"))
+        let legacyID = try repository.addCard(input("4111111111111111", nickname: "Legacy Copy"))
+
+        try model.saveEditedCredentials(
+            cardID: legacyID,
+            cardNumber: "4111 1111 1111 1111",
+            expiry: "10/30",
+            cvv: "456"
+        )
+
+        let saved = try repository.getCredentials(cardID: legacyID)
+        XCTAssertEqual(saved.cardNumber, "4111111111111111")
+        XCTAssertEqual(saved.expiry, "10/30")
+        XCTAssertEqual(saved.cvv, "456")
+    }
+
+    func testDeleteDuplicateCardsRechecksHistoryAndRetainsBothCardsWhenKeeperChanges() throws {
+        let (model, repository, _) = try makeModel()
+        let keeperID = try repository.addCard(input("4111111111111111", nickname: "Keeper"))
+        let copyID = try repository.addCard(input("4111111111111111", nickname: "Copy"))
+        let coffee = CardTransaction(id: "coffee", date: Date(timeIntervalSince1970: 1_700_000_000), description: "Corner Coffee", amount: -8.50)
+        let copyCoffee = CardTransaction(id: "copy-coffee", date: coffee.date, description: coffee.description, amount: coffee.amount)
+        let groceries = CardTransaction(id: "groceries", date: Date(timeIntervalSince1970: 1_700_003_600), description: "Market Groceries", amount: -25)
+        let newCopyTransaction = CardTransaction(id: "copy-only", date: Date(timeIntervalSince1970: 1_700_007_200), description: "Copy Only", amount: -3)
+        let fetchedAt = Date()
+        try repository.applyBalanceResult(
+            cardID: keeperID,
+            result: BalanceResult(balance: 66.50, transactions: [coffee, groceries], fetchedAt: fetchedAt)
+        )
+        try repository.applyBalanceResult(
+            cardID: copyID,
+            result: BalanceResult(balance: 91.50, transactions: [copyCoffee], fetchedAt: fetchedAt.addingTimeInterval(-60))
+        )
+
+        let reviewed = try model.makeDuplicateReview()
+        XCTAssertTrue(reviewed.assessDeletion([copyID]).isAllowed)
+
+        // A refresh changes the selected copy after review. The previously safe keeper no longer covers its history.
+        try repository.applyBalanceResult(
+            cardID: copyID,
+            result: BalanceResult(balance: 88.50, transactions: [copyCoffee, newCopyTransaction], fetchedAt: Date())
+        )
+
+        XCTAssertThrowsError(try model.deleteDuplicateCards(ids: [copyID])) { error in
+            guard case let VaultError.validation(message) = error else {
+                return XCTFail("Expected the changed history to block deletion, got \(error).")
+            }
+            XCTAssertTrue(message.contains("Transaction history is not fully retained."))
+        }
+        XCTAssertEqual(Set(try repository.getCards().map(\.id)), [keeperID, copyID])
+        XCTAssertEqual(try repository.getCredentials(cardID: keeperID), input("4111111111111111", nickname: "Keeper").credentials)
+        XCTAssertEqual(try repository.getCredentials(cardID: copyID), input("4111111111111111", nickname: "Copy").credentials)
+        XCTAssertEqual(try repository.getCard(id: keeperID)?.transactions.count, 2)
+        let retainedCopyTransactions = try XCTUnwrap(repository.getCard(id: copyID)?.transactions)
+        XCTAssertEqual(retainedCopyTransactions.count, 2)
+        XCTAssertTrue(retainedCopyTransactions.contains(where: { $0.id == newCopyTransaction.id }))
+    }
+
+    func testDeletingDuplicatePreservesManualInitialLoadOverrideOnMatchingKeeperTransaction() throws {
+        let (model, repository, _) = try makeModel()
+        let keeperID = try repository.addCard(input("4111111111111111", nickname: "Keeper"))
+        let copyID = try repository.addCard(input("4111111111111111", nickname: "Copy"))
+        let transactionDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let keeperLoad = CardTransaction(id: "keeper-load", date: transactionDate, description: "Manual Load", amount: 50)
+        let copyLoad = CardTransaction(id: "copy-load", date: transactionDate, description: "Manual Load", amount: 50)
+        let fetchedAt = Date()
+        try repository.applyBalanceResult(
+            cardID: keeperID,
+            result: BalanceResult(balance: 150, transactions: [keeperLoad], fetchedAt: fetchedAt)
+        )
+        try repository.applyBalanceResult(
+            cardID: copyID,
+            result: BalanceResult(balance: 160, transactions: [copyLoad], fetchedAt: fetchedAt.addingTimeInterval(-60))
+        )
+        model.reloadCards()
+        model.setTransactionInitialLoad(cardID: copyID, transactionID: copyLoad.id, isInitialLoad: false)
+        model.routePath = [.duplicates, .detail(copyID)]
+
+        let sourceKey = TransactionInitialLoad.key(cardID: copyID, transactionID: copyLoad.id)
+        let keeperKey = TransactionInitialLoad.key(cardID: keeperID, transactionID: keeperLoad.id)
+        XCTAssertEqual(model.settings.transactionInitialLoadOverrides[sourceKey], false)
+
+        try model.deleteCard(id: copyID)
+
+        XCTAssertEqual(model.routePath, [.duplicates])
+        XCTAssertTrue(try model.makeDuplicateReview().groups.isEmpty)
+        XCTAssertNil(try repository.getCard(id: copyID))
+        XCTAssertEqual(model.settings.transactionInitialLoadOverrides[keeperKey], false)
+        XCTAssertNil(model.settings.transactionInitialLoadOverrides[sourceKey])
+        let retainedKeeper = try XCTUnwrap(repository.getCard(id: keeperID))
+        XCTAssertTrue(TransactionInitialLoad.ids(for: retainedKeeper, overrides: model.settings.transactionInitialLoadOverrides).isEmpty)
+    }
+
+    func testDeletingAllDuplicateCopiesIsRejectedAndRetainsBothCards() throws {
+        let (model, repository, _) = try makeModel()
+        let firstID = try repository.addCard(input("4111111111111111", nickname: "First"))
+        let secondID = try repository.addCard(input("4111111111111111", nickname: "Second"))
+        let fetchedAt = Date()
+        for id in [firstID, secondID] {
+            try repository.applyBalanceResult(
+                cardID: id,
+                result: BalanceResult(balance: 25, transactions: [], fetchedAt: fetchedAt)
+            )
+        }
+
+        XCTAssertThrowsError(try model.deleteDuplicateCards(ids: [firstID, secondID])) { error in
+            guard case let VaultError.validation(message) = error else {
+                return XCTFail("Expected deletion to require a remaining copy, got \(error).")
+            }
+            XCTAssertTrue(message.contains("Keep at least one copy"))
+        }
+        XCTAssertEqual(Set(try repository.getCards().map(\.id)), [firstID, secondID])
+        XCTAssertEqual(try repository.getCard(id: firstID)?.balance, 25)
+        XCTAssertEqual(try repository.getCard(id: secondID)?.balance, 25)
+        XCTAssertEqual(try repository.getCredentials(cardID: firstID), input("4111111111111111", nickname: "First").credentials)
+        XCTAssertEqual(try repository.getCredentials(cardID: secondID), input("4111111111111111", nickname: "Second").credentials)
+    }
+
     func testDuplicateAuditGroupsExactNumbersAndSerializesOnlySafeFields() throws {
         let (_, repository, _) = try makeModel(ids: ["audit-a", "audit-b", "audit-suffix"])
         let firstID = try repository.addCard(input("4111111111111111", nickname: "Safe Alpha"))

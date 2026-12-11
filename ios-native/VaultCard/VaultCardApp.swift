@@ -1792,6 +1792,16 @@ struct AppEnvironment {
             if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-duplicate-card") {
                 _ = try cardRepository.addCard(CardInput(cardNumber: "4111111111111111", expiry: "09/29", cvv: "123", nickname: "Legacy Duplicate"))
             }
+            if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-duplicate-review") {
+                let original = try cardRepository.getCards().first { $0.last4 == "1111" }!
+                let copyID = try cardRepository.addCard(CardInput(cardNumber: "4111111111111111", expiry: "09/29", cvv: "123", nickname: "Older Copy"))
+                let now = Date()
+                let coffee = CardTransaction(date: now.addingTimeInterval(-86400), description: "Corner Coffee", amount: -8.50)
+                let copyCoffee = CardTransaction(date: coffee.date, description: coffee.description, amount: coffee.amount)
+                let groceries = CardTransaction(date: now.addingTimeInterval(-43200), description: "Market Groceries", amount: -25)
+                try cardRepository.applyBalanceResult(cardID: copyID, result: BalanceResult(balance: 91.50, transactions: [copyCoffee], fetchedAt: now.addingTimeInterval(-3600)))
+                try cardRepository.applyBalanceResult(cardID: original.id, result: BalanceResult(balance: 66.50, transactions: [coffee, groceries], fetchedAt: now))
+            }
             if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-zero-card"),
                let zeroCard = try cardRepository.getCards().first(where: { $0.last4 == "1111" }) {
                 try cardRepository.applyBalanceResult(
@@ -1978,6 +1988,54 @@ final class AppModel {
         return report
     }
 
+    func makeDuplicateReview() throws -> DuplicateCardReviewSnapshot {
+        try DuplicateCardReview.make(
+            cards: environment.cardRepository.getCards(),
+            credentialsForCard: { try self.environment.cardRepository.getCredentials(cardID: $0) },
+            refreshAfterDays: settings.refreshAfterDays
+        )
+    }
+
+    @discardableResult
+    func deleteDuplicateCards(ids: Set<String>) throws -> DuplicateCardReviewSnapshot {
+        // Always validate the current repository, including which copies will remain.
+        let snapshot = try makeDuplicateReview()
+        let assessment = snapshot.assessDeletion(ids)
+        guard assessment.isAllowed else { throw VaultError.validation(assessment.reason) }
+        let savedCards = try environment.cardRepository.getCards()
+        var overrides = settings.transactionInitialLoadOverrides
+        for sourceID in ids.sorted() {
+            guard let keeperID = assessment.keepersByDeletedID[sourceID],
+                  let source = savedCards.first(where: { $0.id == sourceID }),
+                  let keeper = savedCards.first(where: { $0.id == keeperID }) else {
+                throw VaultError.validation("The saved cards changed. Review the copies again.")
+            }
+            var unmatched = keeper.transactions
+            for transaction in source.transactions {
+                guard let index = unmatched.firstIndex(where: { DuplicateCardReview.transactionsMatch(transaction, $0) }) else {
+                    throw VaultError.validation("The retained copy is missing transactions. Refresh it and review again.")
+                }
+                let retained = unmatched.remove(at: index)
+                let sourceKey = TransactionInitialLoad.key(cardID: sourceID, transactionID: transaction.id)
+                let keeperKey = TransactionInitialLoad.key(cardID: keeperID, transactionID: retained.id)
+                if let classification = overrides[sourceKey] {
+                    if let existing = overrides[keeperKey], existing != classification {
+                        throw VaultError.validation("These copies have conflicting initial-load labels. Make their labels agree before deleting.")
+                    }
+                    overrides[keeperKey] = classification
+                }
+                overrides.removeValue(forKey: sourceKey)
+            }
+        }
+        try environment.cardRepository.deleteCards(ids: ids)
+        settings.transactionInitialLoadOverrides = overrides
+        saveSettings()
+        reloadCards()
+        // Diagnostics are best effort after a successful deletion, never a reason to report it failed.
+        _ = try? auditDuplicateCards()
+        return try makeDuplicateReview()
+    }
+
     private func rejectDuplicateCardNumber(_ cardNumber: String, excluding cardID: String? = nil) throws {
         let number = CardRules.digitsOnly(cardNumber)
         let last4 = String(number.suffix(4))
@@ -2110,7 +2168,9 @@ final class AppModel {
         guard CardRules.validateCVV(cvv) || (cvv.isEmpty && previous.cvv.isEmpty) else {
             throw VaultError.validation("Enter a 3 or 4 digit CVV.")
         }
-        try rejectDuplicateCardNumber(number, excluding: cardID)
+        if number != CardRules.digitsOnly(previous.cardNumber) {
+            try rejectDuplicateCardNumber(number, excluding: cardID)
+        }
         let updated = CardCredentials(cardNumber: number, expiry: expiry, cvv: cvv, pin: previous.pin)
         guard updated != previous else { return }
         try environment.cardRepository.updateCredentials(cardID: cardID, credentials: updated)
@@ -2163,9 +2223,13 @@ final class AppModel {
     }
 
     func deleteCard(id: String) throws {
-        let shouldReturnToArchivedList = isDetailPresentedFromArchivedList(for: id)
-        try environment.cardRepository.deleteCard(id: id)
-        if shouldReturnToArchivedList {
+        let shouldReturnToCollection = isDetailPresentedFromCollection(for: id)
+        if routePath.dropLast().last == .duplicates {
+            _ = try deleteDuplicateCards(ids: [id])
+        } else {
+            try environment.cardRepository.deleteCard(id: id)
+        }
+        if shouldReturnToCollection {
             routePath.removeLast()
         } else {
             routePath.removeAll()
@@ -2401,13 +2465,13 @@ final class AppModel {
         routePath.removeLast()
     }
 
-    private func isDetailPresentedFromArchivedList(for cardID: String) -> Bool {
+    private func isDetailPresentedFromCollection(for cardID: String) -> Bool {
         guard routePath.count >= 2,
-              let archiveRoute = routePath.dropLast().last,
+              let collectionRoute = routePath.dropLast().last,
               case .detail(let currentID) = routePath.last
         else { return false }
-        switch archiveRoute {
-        case .archived, .archivedZeroBalance: break
+        switch collectionRoute {
+        case .archived, .archivedZeroBalance, .duplicates: break
         default: return false
         }
         return currentID == cardID
@@ -2425,6 +2489,7 @@ enum Route: Hashable {
     case archivedZeroBalance
     case activity
     case settings
+    case duplicates
 }
 
 @main
@@ -2520,6 +2585,7 @@ struct RootView: View {
                             case .archivedZeroBalance: ArchivedCardsView(initialZeroBalanceOnly: true)
                             case .activity: ActivityView()
                             case .settings: SettingsView()
+                            case .duplicates: DuplicateCardAuditView()
                             }
                         }
                 }
@@ -2563,7 +2629,7 @@ struct RootView: View {
 
     private var shouldShowFloatingBar: Bool {
         switch model.routePath.last {
-        case .bulkCapture?, .giftCardMall?: return false
+        case .bulkCapture?, .giftCardMall?, .duplicates?: return false
         default: return true
         }
     }
@@ -5831,7 +5897,6 @@ struct AppIconPickerView: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var selectedAppIconName = UIApplication.shared.alternateIconName
-    @State private var duplicateAudit: DuplicateAuditPresentation?
 
     var body: some View {
         @Bindable var model = model
@@ -5855,20 +5920,24 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Section("Card Integrity") {
-                    Button {
-                        do {
-                            duplicateAudit = DuplicateAuditPresentation(report: try model.auditDuplicateCards())
-                        } catch {
-                            model.alertMessage = "Could not check duplicate cards. Unlock the vault and try again."
+                Section {
+                    NavigationLink(value: Route.duplicates) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "rectangle.on.rectangle")
+                                .font(.title2)
+                                .foregroundStyle(.blue)
+                                .frame(width: 44, height: 44)
+                                .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Review Duplicate Cards").font(.headline)
+                                Text("Compare copies and choose which to keep")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(.primary)
                         }
-                    } label: {
-                        Label("Check for Duplicate Cards", systemImage: "rectangle.on.rectangle")
+                        .padding(.vertical, 4)
                     }
                     .accessibilityIdentifier("settings.checkDuplicates")
-                    Text("New cards and card-number edits are checked automatically against active and archived cards.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 Section("Balances") {
                     HStack(spacing: 5) {
@@ -6004,9 +6073,6 @@ struct SettingsView: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .vaultFloatingBarScrollClearance()
-        }
-        .sheet(item: $duplicateAudit) { presentation in
-            DuplicateCardAuditView(report: presentation.report)
         }
         .navigationTitle("Settings")
         .onAppear {
