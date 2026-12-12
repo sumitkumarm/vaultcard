@@ -214,6 +214,19 @@ struct VaultCardArtwork: View {
         card.balanceFreshness(refreshAfterDays: refreshAfterDays)
     }
 
+    private var hasBalanceMismatch: Bool {
+        CardBalanceReconciliation.evaluate(card).isMismatch
+    }
+
+    private var freshnessLabel: String {
+        if freshness == .needsRefresh { return "Needs refresh" }
+        return hasBalanceMismatch ? "Checked recently" : "Up to date"
+    }
+
+    private var statusAccessibilityLabel: String {
+        return hasBalanceMismatch ? "Balance mismatch. \(freshnessLabel)" : freshnessLabel
+    }
+
     private var gradient: [Color] {
         let palette: [[Color]] = [
             [Color(red: 0.08, green: 0.36, blue: 0.66), Color(red: 0.02, green: 0.11, blue: 0.29)],
@@ -285,12 +298,47 @@ struct VaultCardArtwork: View {
                             .font(.title3.weight(.semibold))
                     }
                     Spacer()
-                    Text(freshness == .upToDate ? "Up to date" : "Needs refresh")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(freshness == .upToDate ? VaultTheme.success : VaultTheme.warning)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(.black.opacity(0.2), in: Capsule())
+                    if compact {
+                        HStack(spacing: 5) {
+                            if hasBalanceMismatch {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .accessibilityHidden(true)
+                            }
+                            Text(hasBalanceMismatch ? "Balance mismatch" : (freshness == .upToDate ? "Up to date" : "Needs refresh"))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(hasBalanceMismatch || freshness == .needsRefresh ? VaultTheme.warning : VaultTheme.success)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(.black.opacity(0.2), in: Capsule())
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(statusAccessibilityLabel)
+                            .accessibilityHint(hasBalanceMismatch ? "Open card details to compare the saved balance with its transactions." : "")
+                            .accessibilityIdentifier(hasBalanceMismatch ? "cards.balance-mismatch.\(card.id)" : "cards.status.\(card.id)")
+                    } else {
+                        VStack(alignment: .trailing, spacing: 3) {
+                            if hasBalanceMismatch {
+                                Label("Balance mismatch", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(VaultTheme.warning)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .accessibilityHidden(true)
+                            }
+                            Text(freshnessLabel)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(freshness == .needsRefresh ? VaultTheme.warning : (hasBalanceMismatch ? Color.white.opacity(0.85) : VaultTheme.success))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(.black.opacity(0.2), in: Capsule())
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(statusAccessibilityLabel)
+                        .accessibilityHint(hasBalanceMismatch ? "Open card details to compare the saved balance with its transactions." : "")
+                        .accessibilityIdentifier(hasBalanceMismatch ? "cards.balance-mismatch.\(card.id)" : "cards.status.\(card.id)")
+                    }
                 }
             }
             .foregroundStyle(.white)
